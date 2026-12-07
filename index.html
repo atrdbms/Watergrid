@@ -294,7 +294,7 @@ body.adding .fbar,body.adding .status{display:none}
      <div id="wbBox" hidden><label for="wbRel">Imagery release date</label><select id="wbRel"><option>Loading dates…</option></select>
       <div class="hint">Esri's archive of its satellite imagery. Releases list when Esri updated the imagery somewhere in the world; nearby dates may look the same for this area.</div></div>
      <p class="hint" id="s2Note" hidden style="margin-top:4px">Sentinel-2 cloudless: one cloud-free picture made from all of 2025's Sentinel-2 images. 10 m pixels, so best for landscape, water spread and vegetation rather than small structures. © EOX, contains modified Copernicus Sentinel data 2025.</p>
-     <p class="fmsg err" id="gmNote" hidden style="font-size:13px;margin:8px 0 0"></p>
+     <p id="gmNote" hidden></p>
      <div class="legend" id="mlegend" style="margin:12px 0 4px"></div>
      <div class="sub" id="mcount"></div>
      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:10px"><input type="checkbox" id="photoMk" style="width:20px;height:20px"> Show photos on the map when zoomed in</label><div class="sub" id="photoMkNote"></div>
@@ -437,6 +437,7 @@ const CONFIG = {
   ignoreDivisions: ['Anti Poaching Squad','Flying Squad'], // not shown in Add record
   masterSheetName: 'Beats',  // or: a tab with this name inside the watergrid sheet; if neither can be read, the built-in list is used
   appsScriptUrl: 'https://script.google.com/macros/s/AKfycbzwjz1sPdyW0nErRbVRqiZddI8G0U2keUmil9p4mvpfM5VgRfBfCzBOwOYu3cCH6kpDpw/exec',          // Add record: the Google Apps Script web app URL (ends in /exec) — see setup steps
+  showGoogle: false,         // set to true after billing is enabled for the Maps API key, to offer Google satellite
   googleMapsKey: 'AIzaSyBwO-NMZHJXG40OQpWYog9nFdngjZz7rrg',          // optional: Google Maps JavaScript API key for the "Google satellite" background
   districts: {Achampet:'Nagarkurnool',Amrabad:'Nagarkurnool',Nagarjunasagar:'Nalgonda'}, // division → district
   gridUrl: 'grids.json',
@@ -938,9 +939,9 @@ function setBase(v){
 let gmState='';
 function loadGoogle(type){
   const go=()=>{if(gmState==='failed')return;if(baseCur)map.removeLayer(baseCur);baseCur=L.gridLayer.googleMutant({type,maxZoom:21});baseCur.addTo(map);mapMsg('');};
-  const fail=t=>{const n=$('gmNote');n.hidden=false;n.innerHTML=esc(t)+' Showing Esri satellite instead.';
+  const fail=t=>{console.warn('Google satellite not available: '+t);
     // mark the Google options as unavailable so it is clear why they don't switch
-    for(const sel of [$('base'),$('fsBase')])for(const o of sel.options)if(o.value.startsWith('google')){o.disabled=true;if(!/\(not available\)/.test(o.textContent))o.textContent+=' (not available)';}
+    for(const sel of [$('base'),$('fsBase')])for(const o of sel.options)if(o.value.startsWith('google')){o.disabled=true;o.remove();}
     $('base').value='esri';setBase('esri');};
   if(gmState==='ready')return go();if(gmState==='failed')return fail('Google satellite could not load.');
   if(gmState==='loading')return;gmState='loading';
@@ -1136,6 +1137,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')$('detail').classLis
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-rec]');if(a){e.preventDefault();e.stopPropagation();openDetail(a.dataset.rec);}},true);
 $('dMap').addEventListener('click',()=>{const r=curDetail;if(!r||!r._geo)return;$('detail').classList.remove('open');if(location.hash!=='#map')location.hash='map';
   setTimeout(()=>{if(!map)return;map.setView(r._geo,16);const m=mkById[r.id];m?m.openPopup():L.popup().setLatLng(r._geo).setContent(popup(r)).openOn(map);},120);});
+if(!CONFIG.showGoogle)for(const o of [...$('base').options])if(o.value.startsWith('google'))o.remove();
 $('base').addEventListener('change',e=>setBase(e.target.value));
 $('wbRel').addEventListener('change',()=>{setWayback();});
 $('colorBy').addEventListener('change',renderMap);$('photoMk').addEventListener('change',drawPhotoMarkers);
