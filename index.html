@@ -291,6 +291,7 @@ body.adding .fbar,body.adding .status{display:none}
      <select id="base"><option value="google">Google satellite</option><option value="googleL">Google satellite with labels</option><option value="esri">Satellite (Esri)</option><option value="esriL">Esri satellite with place names</option><option value="osm">Street map</option><option value="none">Plain (no background)</option></select>
      <label for="colorBy">Colour structures by</label>
      <select id="colorBy"><option value="structure">Structure type</option><option value="zone">Core / buffer</option></select>
+     <p class="fmsg err" id="gmNote" hidden style="font-size:13px;margin:8px 0 0"></p>
      <div class="legend" id="mlegend" style="margin:12px 0 4px"></div>
      <div class="sub" id="mcount"></div>
      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:10px"><input type="checkbox" id="photoMk" style="width:20px;height:20px"> Show photos on the map when zoomed in</label><div class="sub" id="photoMkNote"></div>
@@ -920,12 +921,15 @@ function setBase(v){
 let gmState='';
 function loadGoogle(type){
   const go=()=>{if(gmState==='failed')return;if(baseCur)map.removeLayer(baseCur);baseCur=L.gridLayer.googleMutant({type,maxZoom:21});baseCur.addTo(map);mapMsg('');};
-  const fail=t=>{mapMsg(t+' Showing Esri satellite instead.');$('base').value='esri';setBase('esri');};
+  const fail=t=>{const n=$('gmNote');n.hidden=false;n.innerHTML=esc(t)+' Showing Esri satellite instead.';
+    // mark the Google options as unavailable so it is clear why they don't switch
+    for(const sel of [$('base'),$('fsBase')])for(const o of sel.options)if(o.value.startsWith('google')){o.disabled=true;if(!/\(not available\)/.test(o.textContent))o.textContent+=' (not available)';}
+    $('base').value='esri';setBase('esri');};
   if(gmState==='ready')return go();if(gmState==='failed')return fail('Google satellite could not load.');
   if(gmState==='loading')return;gmState='loading';
   window.gm_authFailure=()=>{gmState='failed';fail('Google rejected the Maps API key (check that the key is correct, the Maps JavaScript API is enabled, billing is set up, and this website address is allowed for the key).');};
   // Google reports key/billing problems only in the console: watch for them and fall back to Esri
-  const GM_ERR={BillingNotEnabledMapError:'billing is not enabled for the Google Cloud project of the API key',ApiNotActivatedMapError:'the Maps JavaScript API is not enabled for the key',RefererNotAllowedMapError:'this website address is not allowed for the key',InvalidKeyMapError:'the API key is not valid',ApiTargetBlockedMapError:'the key is restricted and does not allow the Maps JavaScript API',ExpiredKeyMapError:'the API key has expired'};
+  const GM_ERR={BillingNotEnabledMapError:'billing is not enabled for the Google Cloud project of the Maps API key — the administrator must link a billing account in console.cloud.google.com (Billing), then reload this page',ApiNotActivatedMapError:'the Maps JavaScript API is not enabled for the key',RefererNotAllowedMapError:'this website address is not allowed for the key',InvalidKeyMapError:'the API key is not valid',ApiTargetBlockedMapError:'the key is restricted and does not allow the Maps JavaScript API',ExpiredKeyMapError:'the API key has expired'};
   const ce=console.error.bind(console);console.error=(...a)=>{ce(...a);const t=a.join(' ');const k=Object.keys(GM_ERR).find(k=>t.includes(k));
     if(k&&gmState!=='failed'){gmState='failed';fail(`Google satellite is not available: ${GM_ERR[k]} (${k}). The administrator can fix this in the Google Cloud console.`);}};
   window.wgGmReady=()=>{const s2=document.createElement('script');s2.src='https://unpkg.com/leaflet.gridlayer.googlemutant@0.14.1/dist/Leaflet.GoogleMutant.js';
