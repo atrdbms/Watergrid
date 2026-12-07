@@ -288,9 +288,12 @@ body.adding .fbar,body.adding .status{display:none}
     <div class="card">
      <h3>Map view</h3>
      <label for="base">Background</label>
-     <select id="base"><option value="google">Google satellite</option><option value="googleL">Google satellite with labels</option><option value="esri">Satellite (Esri)</option><option value="esriL">Esri satellite with place names</option><option value="osm">Street map</option><option value="none">Plain (no background)</option></select>
+     <select id="base"><option value="esri">Esri satellite (latest)</option><option value="esriL">Esri satellite with place names</option><option value="wayback">Esri satellite by date (Wayback)</option><option value="s2">Sentinel-2 cloudless 2025 (10 m, cloud-free)</option><option value="google">Google satellite</option><option value="googleL">Google satellite with labels</option><option value="osm">Street map</option><option value="none">Plain (no background)</option></select>
      <label for="colorBy">Colour structures by</label>
      <select id="colorBy"><option value="structure">Structure type</option><option value="zone">Core / buffer</option></select>
+     <div id="wbBox" hidden><label for="wbRel">Imagery release date</label><select id="wbRel"><option>Loading dates…</option></select>
+      <div class="hint">Esri's archive of its satellite imagery. Releases list when Esri updated the imagery somewhere in the world; nearby dates may look the same for this area.</div></div>
+     <p class="hint" id="s2Note" hidden style="margin-top:4px">Sentinel-2 cloudless: one cloud-free picture made from all of 2025's Sentinel-2 images. 10 m pixels, so best for landscape, water spread and vegetation rather than small structures. © EOX, contains modified Copernicus Sentinel data 2025.</p>
      <p class="fmsg err" id="gmNote" hidden style="font-size:13px;margin:8px 0 0"></p>
      <div class="legend" id="mlegend" style="margin:12px 0 4px"></div>
      <div class="sub" id="mcount"></div>
@@ -887,6 +890,8 @@ function initMap(){
   const att='Imagery © Esri, Maxar, Earthstar Geographics';
   bases.esri=L.tileLayer(esri,{maxZoom:21,maxNativeZoom:18,attribution:att});
   bases.esriL=L.layerGroup([L.tileLayer(esri,{maxZoom:21,maxNativeZoom:18,attribution:att}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:18})]);
+  bases.s2=L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',{maxZoom:21,maxNativeZoom:15,attribution:'Sentinel-2 cloudless 2025 by <a href="https://s2maps.eu">EOX</a> (contains modified Copernicus Sentinel data 2025)'});
+  bases.wayback=L.tileLayer('',{maxZoom:21,maxNativeZoom:18,attribution:'Imagery © Esri World Imagery Wayback'});
   bases.osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'});
   bases.none=L.layerGroup();
   for(const b of Object.values(bases))(b.eachLayer?b.eachLayer(l=>watch(l)):watch(b));
@@ -911,7 +916,19 @@ const mirror=(a,b,prop)=>$(a).addEventListener('change',()=>{$(b)[prop]=$(a)[pro
 mirror('fsBase','base','value');mirror('fsGrid','gridOn','checked');mirror('fsPhoto','photoMk','checked');
 function watch(l){l.on?.('tileerror',()=>{tileFail++;if(tileFail>6&&!tileOk)mapMsg('Map imagery could not load here, so the background is blank. All structures are still plotted. Imagery appears when the site is opened from its hosted web address with internet access.');});l.on?.('tileload',()=>{tileOk++;$('mapmsg').hidden=true;});}
 function mapMsg(t){$('mapmsg').textContent=t;$('mapmsg').hidden=!t;}
+let wbList=null;
+async function loadWayback(){
+  if(wbList)return;
+  try{const r=await fetch('https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json');const j=await r.json();
+    wbList=Object.entries(j).map(([id,v])=>({id,date:(v.itemTitle.match(/(\d{4}-\d{2}-\d{2})/)||[])[1]||'',url:v.itemURL.replace('{level}','{z}').replace('{row}','{y}').replace('{col}','{x}')})).filter(x=>x.date).sort((a,b)=>b.date.localeCompare(a.date));
+    $('wbRel').innerHTML=wbList.map((w,i)=>`<option value="${w.id}">${new Date(w.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}${i===0?' (newest)':''}</option>`).join('');
+  }catch(e){$('wbRel').innerHTML='<option>Dates could not be loaded</option>';}
+}
+function setWayback(){const w=(wbList||[]).find(x=>x.id===$('wbRel').value);if(!w)return;bases.wayback.setUrl(w.url);
+  bases.wayback.options.attribution=`Imagery © Esri World Imagery Wayback, release ${w.date}`;if(map.attributionControl){map.attributionControl.removeAttribution('');}}
 function setBase(v){
+  $('wbBox').hidden=v!=='wayback';$('s2Note').hidden=v!=='s2';
+  if(v==='wayback'){loadWayback().then(()=>{setWayback();if(baseCur!==bases.wayback){if(baseCur)map.removeLayer(baseCur);baseCur=bases.wayback;baseCur.addTo(map);}});return;}
   if(v==='google'||v==='googleL'){
     if(!CONFIG.googleMapsKey){mapMsg('Google satellite needs a Google Maps API key, added once by the administrator (googleMapsKey in the page settings). Showing Esri satellite for now.');$('base').value='esri';v='esri';}
     else return loadGoogle(v==='googleL'?'hybrid':'satellite');
@@ -1120,6 +1137,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-rec]');if
 $('dMap').addEventListener('click',()=>{const r=curDetail;if(!r||!r._geo)return;$('detail').classList.remove('open');if(location.hash!=='#map')location.hash='map';
   setTimeout(()=>{if(!map)return;map.setView(r._geo,16);const m=mkById[r.id];m?m.openPopup():L.popup().setLatLng(r._geo).setContent(popup(r)).openOn(map);},120);});
 $('base').addEventListener('change',e=>setBase(e.target.value));
+$('wbRel').addEventListener('change',()=>{setWayback();});
 $('colorBy').addEventListener('change',renderMap);$('photoMk').addEventListener('change',drawPhotoMarkers);
 function structuresKML(rows){
   const x=t=>String(t??'').replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
