@@ -298,7 +298,7 @@ body.adding .fbar,body.adding .status{display:none}
      <div class="legend" id="mlegend" style="margin:12px 0 4px"></div>
      <div class="sub" id="mcount"></div>
      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:10px"><input type="checkbox" id="photoMk" style="width:20px;height:20px"> Show photos on the map when zoomed in</label><div class="sub" id="photoMkNote"></div>
-     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="fit" type="button">Zoom to structures</button><a class="btn" id="earthView" target="_blank" rel="noopener" href="https://earth.google.com/web/">Open this area in Google Earth</a></div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="fit" type="button">Zoom to structures</button></div>
      <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"><b style="font-size:14px">See the structures in Google Earth</b>
       <p class="sub" style="margin:4px 0 8px">Download the structures matching the current filters as a KML file, then in Google Earth choose <b>File → Import KML file</b> (web) or <b>File → Open</b> (desktop).</p>
       <button class="btn pri" id="kmlOut" type="button">Download KML for Google Earth</button> <span class="sub" id="kmlOutMsg"></span></div>
@@ -1156,7 +1156,6 @@ $('kmlOut').addEventListener('click',()=>{const n=view.filter(r=>r._geo).length;
   try{const blob=new Blob([structuresKML(view)],{type:'application/vnd.google-earth.kml+xml'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);
     a.download=`watergrid-structures-${new Date().toISOString().slice(0,10)}.kml`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);
     $('kmlOutMsg').textContent=`${n} structures saved to the KML file.`;}catch(e){$('kmlOutMsg').textContent='Download was blocked here; use the hosted site.';}});
-$('earthView').addEventListener('click',()=>{if(!map)return;const c=map.getCenter();const b=map.getBounds();const w=b.getNorthEast().distanceTo(b.getSouthWest());$('earthView').href=earthUrl(c.lat,c.lng,Math.max(300,w*1.2),false);});
 $('fit').addEventListener('click',()=>{fitPending=true;renderMap();});
 $('groupBy').addEventListener('change',renderReports);$('gridAll').addEventListener('change',renderReports);
 $('incList').addEventListener('change',renderDoc);$('incPh').addEventListener('change',renderDoc);
