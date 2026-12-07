@@ -656,22 +656,19 @@ async function gridAbstract(rows){
   if(!GRIDS)return {html:'<div class="state"><strong>Grid boxes could not be loaded</strong></div>',csv:''};
   let gs=GRIDS;if(sel.district){const m=gs.filter(g=>norm(districtOf(g.division))===sel.district);if(m.length)gs=m;}for(const k of ['division','range','section','beat'])if(sel[k]){const m=gs.filter(g=>norm(g[k])===sel[k]);if(m.length)gs=m;}
   const byG={};for(const r of rows){const g=String(r.grid).trim();(byG[g]||=[]).push(r);}
-  const types=typeOrder;const tree={};
-  for(const g of gs){const d=g.division||'—',ra=g.range||'—',b=g.beat||'—';((tree[d]||={})[ra]||={})[b]||=[];tree[d][ra][b].push(g);}
+  const tree={};
+  for(const g of gs){const ra=g.range||'—',se=g.section||'—',b=g.beat||'—';((tree[ra]||={})[se]||={})[b]||=[];tree[ra][se][b].push(g);}
   const known=new Set(GRIDS.map(g=>g.id));const outside=rows.filter(r=>!known.has(String(r.grid).trim()));
-  const stat=grids=>{const rs=grids.flatMap(g=>byG[g.id]||[]);const w=grids.filter(g=>(byG[g.id]||[]).length).length;
-    return [rs.length,grids.length,w,grids.length-w];};
-  const head=['Sl.No','Division','Range','Beat','No. of structures','Total grids','Grids with water structures','Grids without water structures'];
+  const stat=grids=>{const w=grids.filter(g=>(byG[g.id]||[]).length).length;return [grids.length,w,grids.length-w,grids.length?(w/grids.length*100).toFixed(1)+'%':'–'];};
+  const head=['Sl.No','Range','Section','Beat','No. of total grids','No. of grids with water','No. of grids without water','Percentage (with water)'];
   const body=[];const html=[];let sl=0;const cmpN=(a,b)=>a.localeCompare(b);
-  const tr=(cells,cls)=>`<tr${cls?` class="${cls}"`:''}>${cells.map((v,i)=>`<td class="${i>=4||i===0?'n':''}">${i===7&&v>0&&!cls?`<span style="color:#b91c1c">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`;
+  const tr=(cells,cls)=>`<tr${cls?` class="${cls}"`:''}>${cells.map((v,i)=>`<td class="${i>=4||i===0?'n':''}">${i===6&&v>0&&!cls?`<span style="color:#b91c1c">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`;
   const all=[];
-  for(const d of Object.keys(tree).sort(cmpN)){const dg=[];
-    for(const ra of Object.keys(tree[d]).sort(cmpN)){const rg=[];
-      for(const b of Object.keys(tree[d][ra]).sort(cmpN)){const grids=tree[d][ra][b];rg.push(...grids);const row=[++sl,d,ra,b,...stat(grids)];body.push(row);html.push(tr(row));}
-      const st=['',d,`${ra} range total`,'',...stat(rg)];body.push(st);html.push(tr(st,'subt'));dg.push(...rg);}
-    const dt=['',`${d} division total`,'','',...stat(dg)];body.push(dt);html.push(tr(dt,'tot'));all.push(...dg);}
+  for(const ra of Object.keys(tree).sort(cmpN)){const rg=[];
+    for(const se of Object.keys(tree[ra]).sort(cmpN))for(const b of Object.keys(tree[ra][se]).sort(cmpN)){const grids=tree[ra][se][b];rg.push(...grids);const row=[++sl,ra,se,b,...stat(grids)];body.push(row);html.push(tr(row));}
+    const st=['',`${ra} range total`,'','',...stat(rg)];body.push(st);html.push(tr(st,'subt'));all.push(...rg);}
   const gt=['','Grand total','','',...stat(all)];body.push(gt);html.push(tr(gt,'tot'));
-  const table=`<p class="sub" style="margin:10px 14px">Grids are assigned to beats by the 2×2 km grid file; structures are counted by their Grid_ID. ${outside.length?`${outside.length} structure${outside.length>1?'s':''} with a Grid_ID not in the grid file (e.g. 0 or blank) ${outside.length>1?'are':'is'} not counted here.`:''}</p>
+  const table=`<p class="sub" style="margin:10px 14px">“With water” = the grid has at least one water structure in the sheet (by Grid_ID). Grids are assigned to range, section and beat by the 2×2 km grid file.</p>
    <table><thead><tr>${head.map((h,i)=>`<th class="${i>=4||i===0?'n':''}" style="white-space:normal">${esc(h)}</th>`).join('')}</tr></thead><tbody>${html.join('')}</tbody></table>`;
   const cell=v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v;
   return {html:table,csv:[head,...body].map(r=>r.map(cell).join(',')).join('\n')};
