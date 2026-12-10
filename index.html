@@ -184,6 +184,13 @@ body.adding .fbar,body.adding .status{display:none}
 #cam .btn{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.4)}
 #cam .shoot{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#e9e9e9;cursor:pointer;flex:none}
 #camMsg{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-size:14px;text-align:center;text-shadow:0 1px 3px #000}
+#dup{position:fixed;inset:0;background:rgba(10,20,14,.55);display:none;align-items:center;justify-content:center;z-index:1900;padding:14px}
+#dup.open{display:flex}
+#dup .p{background:var(--panel);color:var(--ink);border-radius:12px;max-width:620px;width:100%;max-height:90vh;overflow:auto;padding:18px 20px;border-top:5px solid var(--warn)}
+#dup h2{margin:0 0 4px;font-size:20px;color:var(--warn)}
+.dupr{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px;font-size:14px}
+.dupr .im{border-radius:6px;aspect-ratio:4/3}
+.dupr b{font-size:15px}
 /* printable report */
 .doc{background:#fff;color:#1b1f1c;max-width:1000px;margin:14px auto 0;padding:clamp(18px,4vw,48px);border:1px solid var(--line);border-radius:4px;color-scheme:light}
 .doc .dh{display:flex;gap:16px;align-items:center;border-bottom:3px solid #1f4a35;padding-bottom:12px}
@@ -415,6 +422,12 @@ body.adding .fbar,body.adding .status{display:none}
 </main>
 
 <div id="repPrint" class="doc" aria-hidden="true"></div>
+<div id="dup" role="dialog" aria-modal="true" aria-labelledby="dupT"><div class="p">
+ <h2 id="dupT">A record already exists at this location</h2>
+ <p class="sub" id="dupSub"></p>
+ <div id="dupList"></div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" type="button" id="dupCancel">Cancel – don't add</button><button class="btn pri" type="button" id="dupOk">It's a different structure – continue</button></div>
+</div></div>
 <div id="cam" role="dialog" aria-modal="true" aria-label="Camera"><video id="camV" autoplay playsinline muted></video>
 <div class="cbar"><button class="btn" type="button" id="camCancel">Cancel</button><button class="shoot" type="button" id="camShot" aria-label="Take photo"></button><button class="btn" type="button" id="camFlip">Switch camera</button></div><div id="camMsg"></div></div>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer"><div class="top"><b id="lbT"></b><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="lbOpen" target="_blank" rel="noopener">Open in Drive</a><button class="btn" id="lbRec" type="button">Full record</button><button class="btn" id="lbMap" type="button">Show on map</button><a class="btn" id="lbEarth" target="_blank" rel="noopener">Google Earth</a><button class="btn" id="lbClose" type="button">Close</button></div></div>
@@ -791,7 +804,29 @@ async function exifGPS(file){ // reads GPS latitude/longitude stored in a JPEG p
           if(tag===2||tag===4){const p=t+u32(e+8);const r=k=>u32(p+k*8)/(u32(p+k*8+4)||1);g[tag]=r(0)+r(1)/60+r(2)/3600;}}
         if(g[2]==null||g[4]==null||(!g[2]&&!g[4]))return null;return [g[1]==='S'?-g[2]:g[2],g[3]==='W'?-g[4]:g[4]];}
       if((m&0xFF00)!==0xFF00)break;o+=2+len;}}catch(e){}return null;}
-function setLoc(lat,lng,how){$('a-lat').value=(+lat).toFixed(6);$('a-lng').value=(+lng).toFixed(6);$('a-gpsmsg').textContent=how;}
+function setLoc(lat,lng,how){$('a-lat').value=(+lat).toFixed(6);$('a-lng').value=(+lng).toFixed(6);$('a-gpsmsg').textContent=how;dupAck='';checkDup(true);}
+/* duplicate check: existing records within ±0.00200 of both latitude and longitude */
+const DUP_TOL=0.002;let dupAck='',dupResolve=null;
+function nearRecs(lat,lng){lat=+lat;lng=+lng;if(!isFinite(lat)||!isFinite(lng))return[];
+  return ALL.filter(r=>r._geo&&Math.abs(r._geo[0]-lat)<=DUP_TOL+1e-9&&Math.abs(r._geo[1]-lng)<=DUP_TOL+1e-9)
+   .map(r=>({r,m:Math.round(Math.hypot((r._geo[0]-lat)*111320,(r._geo[1]-lng)*111320*Math.cos(lat*Math.PI/180)))})).sort((a,b)=>a.m-b.m);}
+function showDup(list,lat,lng){
+  $('dupSub').textContent=`${list.length} existing record${list.length>1?'s are':' is'} within ±0.00200 of latitude ${(+lat).toFixed(5)} and longitude ${(+lng).toFixed(5)} (about 220 m). Check that you are not entering the same structure again.`;
+  $('dupList').innerHTML=list.slice(0,10).map(({r,m})=>`<div class="dupr"><div class="im">${pimg(r,200,true)}</div><div><b>ID ${esc(r.id)} · ${esc(r.structure)}</b><br>${esc(r.beat)} beat · ${esc(r.section)} · ${esc(r.range)}<br>Lat ${esc(r.lat)}, Long ${esc(r.lng)} · <b>${m} m away</b><br><span class="sub">Photo date ${esc(r.date||'—')}</span> · <a href="#" data-rec="${esc(r.id)}">Full record</a></div></div>`).join('')+(list.length>10?`<p class="sub">… and ${list.length-10} more.</p>`:'');
+  $('dup').classList.add('open');$('dupCancel').focus();
+  return new Promise(res=>{dupResolve=res;});}
+function closeDup(ok){$('dup').classList.remove('open');if(dupResolve){const f=dupResolve;dupResolve=null;f(ok);}}
+$('dupCancel').addEventListener('click',()=>closeDup(false));
+$('dupOk').addEventListener('click',()=>closeDup(true));
+$('dup').addEventListener('click',e=>{if(e.target.id==='dup')closeDup(false);});
+async function checkDup(fromAuto){
+  const lat=$('a-lat').value.trim(),lng=$('a-lng').value.trim();if(!lat||!lng)return true;
+  const key=(+lat).toFixed(6)+','+(+lng).toFixed(6);if(dupAck===key)return true;
+  const list=nearRecs(lat,lng);if(!list.length){dupAck=key;return true;}
+  const ok=await showDup(list,lat,lng);
+  if(ok){dupAck=key;$('a-gpsmsg').textContent=`Location confirmed as a different structure (${list.length} record${list.length>1?'s':''} nearby).`;return true;}
+  $('a-gpsmsg').textContent='Not added: a record already exists at this location. Change the location or clear the form.';return false;}
+let dupT;['a-lat','a-lng'].forEach(id=>$(id).addEventListener('change',()=>{clearTimeout(dupT);dupAck='';dupT=setTimeout(()=>checkDup(false),300);}));
 function gpsNow(auto){if(!navigator.geolocation){$('a-gpsmsg').textContent='Location is not available on this device — type it in if you know it.';return;}
   $('a-gpsmsg').textContent='Getting your current location…';
   navigator.geolocation.getCurrentPosition(p=>setLoc(p.coords.latitude,p.coords.longitude,`Location from this device (accuracy about ${Math.round(p.coords.accuracy)} m).`),
@@ -826,7 +861,7 @@ $('a-rmph').addEventListener('click',()=>{addPhoto=null;$('a-img').removeAttribu
 $('a-gps').addEventListener('click',()=>gpsNow(false));
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
-  noLocOk=false;['compt','scheme','location','grid','lat','lng','remarks'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-rmph').click();}
+  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','remarks'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-rmph').click();}
 $('a-clear').addEventListener('click',()=>{clearAdd(false);$('a-msg').hidden=true;});
 $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)return;
   const rec={structure:aVal('structure'),division:aVal('division'),range:aVal('range'),section:aVal('section'),beat:aVal('beat')};
@@ -835,6 +870,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
   const lat=$('a-lat').value.trim(),lng=$('a-lng').value.trim();
   if(!lat||!lng){msgA('err','<b>Location is required.</b> Take the photo with the camera, tap “Use my current location”, or type the latitude and longitude.');$('a-lat').focus();return;}
   if(!(isFinite(+lat)&&isFinite(+lng)&&+lat>6&&+lat<37&&+lng>68&&+lng<98)){msgA('err','Latitude and longitude must be decimal numbers in India, for example 16.44747 and 79.16115.');$('a-lat').focus();return;}
+  if(!(await checkDup(false))){msgA('err','<b>Not saved.</b> A record already exists within ±0.00200 of this latitude and longitude.');return;}
   const d=$('a-date').value||todayISO();const [Y,M,D]=d.split('-');
   Object.assign(rec,{date:`${D}/${M}/${Y}`,compt:$('a-compt').value.trim(),year:$('a-year').value.trim(),zone:$('a-zone').value,scheme:$('a-scheme').value.trim(),location:$('a-location').value.trim(),grid:$('a-grid').value.trim(),lat,lng,remarks:$('a-remarks').value.trim()});
   if(!CONFIG.appsScriptUrl){msgA('err','Saving is not set up yet: the Apps Script link (appsScriptUrl) is missing in the page settings. Nothing was saved.');return;}
