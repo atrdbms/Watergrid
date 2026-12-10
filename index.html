@@ -401,7 +401,7 @@ body.adding .fbar,body.adding .status{display:none}
      <div><label for="a-zone">Core / buffer</label><select id="a-zone"></select></div>
      <div><label for="a-scheme">Scheme</label><input type="text" id="a-scheme" list="dl-scheme" autocomplete="off"><datalist id="dl-scheme"></datalist></div>
      <div><label for="a-location">Location</label><input type="text" id="a-location" autocomplete="off"></div>
-     <div><label for="a-grid">Grid ID</label><input type="text" id="a-grid" inputmode="numeric" autocomplete="off" placeholder="Set automatically"><div class="hint">Filled automatically from the location (2×2 km grid). Only needed if the point is outside all grid boxes.</div></div>
+     <div><label for="a-grid">Grid ID</label><input type="text" id="a-grid" name="wg-grid-no" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-lpignore="true" placeholder="Set automatically"><div class="hint">Filled automatically from the location (2×2 km grid). Only needed if the point is outside all grid boxes.</div></div>
     </div>
     <label for="a-remarks">Remarks</label><textarea id="a-remarks"></textarea>
    </details>
@@ -872,7 +872,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
   if(!(isFinite(+lat)&&isFinite(+lng)&&+lat>6&&+lat<37&&+lng>68&&+lng<98)){msgA('err','Latitude and longitude must be decimal numbers in India, for example 16.44747 and 79.16115.');$('a-lat').focus();return;}
   if(!(await checkDup(false))){msgA('err','<b>Not saved.</b> A record already exists within ±0.00200 of this latitude and longitude.');return;}
   const d=$('a-date').value||todayISO();const [Y,M,D]=d.split('-');
-  Object.assign(rec,{date:`${D}/${M}/${Y}`,compt:$('a-compt').value.trim(),year:$('a-year').value.trim(),zone:$('a-zone').value,scheme:$('a-scheme').value.trim(),location:$('a-location').value.trim(),grid:$('a-grid').value.trim(),lat,lng,remarks:$('a-remarks').value.trim()});
+  Object.assign(rec,{date:`${D}/${M}/${Y}`,compt:$('a-compt').value.trim(),year:$('a-year').value.trim(),zone:$('a-zone').value,scheme:$('a-scheme').value.trim(),location:$('a-location').value.trim(),grid:(/^\d+$/.test($('a-grid').value.trim())?$('a-grid').value.trim():''),lat,lng,remarks:$('a-remarks').value.trim()});
   if(!CONFIG.appsScriptUrl){msgA('err','Saving is not set up yet: the Apps Script link (appsScriptUrl) is missing in the page settings. Nothing was saved.');return;}
   const code=$('a-code').value;try{localStorage.setItem('atr-wg-code',code);}catch(e){}
   addBusy=true;$('a-save').disabled=true;$('a-save').textContent='Saving…';msgA('info',addPhoto?'Uploading photo and saving the record…':'Saving the record…');
