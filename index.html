@@ -388,12 +388,13 @@ body.adding .fbar,body.adding .status{display:none}
    <div class="hint">On a phone, “Take photo” opens the camera. Photos are resized to 1600 px before upload.</div>
    <div class="phprev" id="a-prev"><img id="a-img" alt="Selected photo preview"><button class="btn" type="button" id="a-rmph">Remove photo</button></div>
    <label style="margin-top:18px">Location (GPS) <span class="req">*</span></label>
-   <div class="hint" style="margin-top:0">Filled in automatically from the camera or from the photo. Needed to show the structure on the map.</div>
+   <div class="hint" style="margin-top:0">Filled in automatically from the camera or from the photo. Division, Range, Section, Beat and Compt. No are then filled in from the location.</div>
    <div class="two">
     <div><label for="a-lat">Latitude <span class="req">*</span></label><input type="text" id="a-lat" required inputmode="decimal" placeholder="e.g. 16.44747" autocomplete="off"></div>
     <div><label for="a-lng">Longitude <span class="req">*</span></label><input type="text" id="a-lng" required inputmode="decimal" placeholder="e.g. 79.16115" autocomplete="off"></div>
    </div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px"><button class="btn" type="button" id="a-gps">Use my current location</button><span class="sub" id="a-gpsmsg"></span></div>
+   <div class="fmsg info" id="a-place" hidden></div>
    <details>
     <summary>More details (optional)</summary>
     <div class="two">
@@ -808,7 +809,43 @@ async function exifGPS(file){ // reads GPS latitude/longitude stored in a JPEG p
           if(tag===2||tag===4){const p=t+u32(e+8);const r=k=>u32(p+k*8)/(u32(p+k*8+4)||1);g[tag]=r(0)+r(1)/60+r(2)/3600;}}
         if(g[2]==null||g[4]==null||(!g[2]&&!g[4]))return null;return [g[1]==='S'?-g[2]:g[2],g[3]==='W'?-g[4]:g[4]];}
       if((m&0xFF00)!==0xFF00)break;o+=2+len;}}catch(e){}return null;}
-function setLoc(lat,lng,how){$('a-lat').value=(+lat).toFixed(6);$('a-lng').value=(+lng).toFixed(6);$('a-gpsmsg').textContent=how;dupAck='';checkDup(true);}
+function setLoc(lat,lng,how){$('a-lat').value=(+lat).toFixed(6);$('a-lng').value=(+lng).toFixed(6);$('a-gpsmsg').textContent=how;dupAck='';autoPlace(+lat,+lng);checkDup(true);}
+/* fill Division / Range / Section / Beat / Compt. No from the boundary maps (layers/beat.json, layers/compartment.json) */
+const ck=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function simR(a,b){if(a===b)return 1;if(!a||!b)return 0;let p=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q;}
+  return 1-p[b.length]/Math.max(a.length,b.length);}
+function pickOpt(f,name,min){const s=$('a-'+f);let best=null,bs=0;
+  for(const o of s.options){if(!o.value||o.value===OTHER)continue;const r=simR(ck(name),ck(o.dataset.raw||o.textContent));if(r>bs){bs=r;best=o;}}
+  if(best&&bs>=min){s.value=best.value;$('a-'+f+'-o').hidden=true;return best.dataset.raw||best.textContent;}return null;}
+let placeSeq=0;
+async function autoPlace(lat,lng){const seq=++placeSeq,box=$('a-place');
+  if(!isFinite(lat)||!isFinite(lng))return;
+  box.className='fmsg info';box.hidden=false;box.textContent='Finding the division, range, section, beat and compartment for this location…';
+  let beats,comps;
+  try{[beats,comps]=await Promise.all(['Beat','Compartment'].map(k=>bndLoad(BND.find(b=>b.key===k))));}
+  catch(e){if(seq===placeSeq)box.textContent='The boundary maps could not be loaded, so please choose Division, Range, Section and Beat yourself.';return;}
+  if(seq!==placeSeq)return;
+  const hit=fs=>fs.find(f=>f.polys.some(p=>pip(lng,lat,p)));
+  const b=hit(beats),c=hit(comps),p=b?.props||c?.props;
+  if(!p){box.className='fmsg err';box.innerHTML='<b>This location is outside the Amrabad Tiger Reserve beat boundaries.</b> Check the latitude and longitude, or choose Division, Range, Section and Beat yourself.';return;}
+  const got={},miss=[];
+  got.division=pickOpt('division',p.DIVISION,0.7);cascade('division');
+  if(got.division){got.range=pickOpt('range',p.RANGE,0.7);cascade('range');}
+  if(got.range){got.section=pickOpt('section',p.SECTION,0.7);cascade('section');
+    if(got.section)got.beat=pickOpt('beat',p.BEAT,0.7);
+    cascade('beat');}
+  if(!got.beat&&MROWS){ // the beat may sit under another section or range in the Beats sheet
+    let best=null,bs=0;
+    for(const r of MROWS){const sb=simR(ck(p.BEAT),ck(r.beat));if(sb<0.75)continue;
+      const x=sb*0.6+simR(ck(p.SECTION),ck(r.section))*0.2+simR(ck(p.RANGE),ck(r.range))*0.1+simR(ck(p.DIVISION),ck(r.division))*0.1;if(x>bs){bs=x;best=r;}}
+    if(best){got.division=pickOpt('division',best.division,0.99);cascade('division');got.range=pickOpt('range',best.range,0.99);cascade('range');
+      got.section=pickOpt('section',best.section,0.99);cascade('section');got.beat=pickOpt('beat',best.beat,0.99);cascade('beat');}}
+  [['division','DIVISION'],['range','RANGE'],['section','SECTION'],['beat','BEAT']].forEach(([f,K])=>{if(!got[f])miss.push(`${f} (map: ${p[K]||'—'})`);});
+  const cn=(String(c?.props?.COMP_NEW??'').match(/\d+/)||[''])[0];if(cn)$('a-compt').value=String(cn).trim();
+  box.className='fmsg '+(miss.length?'err':'ok');
+  box.innerHTML=`<b>Filled from the location:</b> ${[got.division,got.range,got.section,got.beat].map(v=>esc(v||'?')).join(' › ')}${cn?` · Compt. No <b>${esc(cn)}</b>`:' · no compartment found'}.`+
+    (miss.length?`<br>Please choose the ${esc(miss.join(', '))} yourself — the name on the map does not match the Beats sheet.`:' Change any of them if they are wrong.');}
 /* duplicate check: existing records within ±0.00200 of both latitude and longitude */
 const DUP_TOL=0.002;let dupAck='',dupResolve=null;
 function nearRecs(lat,lng){lat=+lat;lng=+lng;if(!isFinite(lat)||!isFinite(lng))return[];
@@ -830,7 +867,7 @@ async function checkDup(fromAuto){
   const ok=await showDup(list,lat,lng);
   if(ok){dupAck=key;$('a-gpsmsg').textContent=`Location confirmed as a different structure (${list.length} record${list.length>1?'s':''} nearby).`;return true;}
   $('a-gpsmsg').textContent='Not added: a record already exists at this location. Change the location or clear the form.';return false;}
-let dupT;['a-lat','a-lng'].forEach(id=>$(id).addEventListener('change',()=>{clearTimeout(dupT);dupAck='';dupT=setTimeout(()=>checkDup(false),300);}));
+let dupT;['a-lat','a-lng'].forEach(id=>$(id).addEventListener('change',()=>{clearTimeout(dupT);dupAck='';dupT=setTimeout(()=>{const a=$('a-lat').value.trim(),o=$('a-lng').value.trim();if(a&&o&&isFinite(+a)&&isFinite(+o))autoPlace(+a,+o);checkDup(false);},300);}));
 function gpsNow(auto){if(!navigator.geolocation){$('a-gpsmsg').textContent='Location is not available on this device — type it in if you know it.';return;}
   $('a-gpsmsg').textContent='Getting your current location…';
   navigator.geolocation.getCurrentPosition(p=>setLoc(p.coords.latitude,p.coords.longitude,`Location from this device (accuracy about ${Math.round(p.coords.accuracy)} m).`),
@@ -865,7 +902,7 @@ $('a-rmph').addEventListener('click',()=>{addPhoto=null;$('a-img').removeAttribu
 $('a-gps').addEventListener('click',()=>gpsNow(false));
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
-  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-rmph').click();}
+  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-place').hidden=true;placeSeq++;$('a-rmph').click();}
 $('a-clear').addEventListener('click',()=>{clearAdd(false);$('a-msg').hidden=true;});
 $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)return;
   const rec={structure:aVal('structure'),division:aVal('division'),range:aVal('range'),section:aVal('section'),beat:aVal('beat'),condition:$('a-cond').value};
