@@ -27,7 +27,7 @@ function doPost(e) {
     const code = PropertiesService.getScriptProperties().getProperty('ENTRY_CODE');
     if (code && String(d.code || '') !== code) return wgOut({ ok: false, error: 'The entry code is not correct.' });
 
-    const required = { structure: 'Structure', division: 'Division', range: 'Range', section: 'Section', beat: 'Beat' };
+    const required = { structure: 'Structure', division: 'Division', range: 'Range', section: 'Section', beat: 'Beat', condition: 'Condition' };
     const missing = Object.keys(required).filter(k => !String(d[k] || '').trim()).map(k => required[k]);
     if (missing.length) return wgOut({ ok: false, error: 'Missing: ' + missing.join(', ') });
     const lat = Number(d.lat), lng = Number(d.lng);
@@ -106,7 +106,8 @@ function doPost(e) {
     try { gridId = wgGridAt(d.lat, d.lng); } catch (e) {}
     setNum('gridid', gridId !== '' ? gridId : d.grid);
     set('corebuffer', d.zone);
-    set('remarks', d.remarks);
+    // Condition column (Good / Under Repair); older sheets used 'Remarks'
+    if ('condition' in col) set('condition', d.condition); else set('remarks', d.condition);
 
     // Copy the cell formats of the first data row (number, date dd/mm/yyyy, time) so the new row looks the same
     const r = lastRow + 1;

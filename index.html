@@ -297,7 +297,7 @@ body.adding .fbar,body.adding .status{display:none}
      <label for="base">Background</label>
      <select id="base"><option value="esri">Satellite (Esri)</option><option value="google">Google satellite</option><option value="googleL">Google satellite with labels</option><option value="osm">Street map</option></select>
      <label for="colorBy">Colour structures by</label>
-     <select id="colorBy"><option value="structure">Structure type</option><option value="zone">Core / buffer</option></select>
+     <select id="colorBy"><option value="structure">Structure type</option><option value="condition">Condition</option><option value="zone">Core / buffer</option></select>
      <div id="wbBox" hidden><label for="wbRel">Imagery release date</label><select id="wbRel"><option>Loading dates…</option></select>
       <div class="hint">Esri's archive of its satellite imagery. Releases list when Esri updated the imagery somewhere in the world; nearby dates may look the same for this area.</div></div>
      <p class="hint" id="s2Note" hidden style="margin-top:4px">Sentinel-2 cloudless: one cloud-free picture made from all of 2025's Sentinel-2 images. 10 m pixels, so best for landscape, water spread and vegetation rather than small structures. © EOX, contains modified Copernicus Sentinel data 2025.</p>
@@ -319,8 +319,8 @@ body.adding .fbar,body.adding .status{display:none}
     <div class="card">
      <h3>Grid boxes (2×2 km)</h3>
      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:0"><input type="checkbox" id="gridOn" style="width:20px;height:20px"> Show grid boxes</label>
-     <div class="legend" style="margin:10px 0 4px"><span><i class="sw" style="background:#22c55e;border:1px solid #14532d"></i>Grid ID found in sheet</span><span><i class="sw" style="background:#ef4444;border:1px solid #7f1d1d"></i>Not in sheet</span></div>
-     <div class="sub" id="gridMsg">Green: at least one record (matching the current filters) has this Grid_ID. Red: none.</div>
+     <div class="legend" style="margin:10px 0 4px"><span><i class="sw" style="background:#22c55e;border:1px solid #14532d"></i>Water structure in working condition</span><span><i class="sw" style="background:#ef4444;border:1px solid #7f1d1d"></i>No structure, or all under repair</span></div>
+     <div class="sub" id="gridMsg">Green: at least one structure in the grid is not under repair. Red: no structure in the grid, or all its structures are Under Repair. Follows the current filters.</div>
      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="gridRedOnly" style="width:20px;height:20px"> Show only red (missing) grids</label>
     </div>
     <div class="card">
@@ -342,7 +342,7 @@ body.adding .fbar,body.adding .status{display:none}
  <section class="view" id="v-reports" aria-label="Reports">
   <div class="tbox">
    <div class="tools"><h2>Summary report</h2>
-    <div class="g"><label for="groupBy" style="margin:0">Group by</label><select id="groupBy"><option value="district">District</option><option value="division">Division</option><option value="range" selected>Range</option><option value="section">Section</option><option value="beat">Beat</option><option value="compt">Compt. No</option><option value="year">Year</option><option value="month">Month (photo)</option><option value="scheme">Scheme</option><option value="gridabs">Grid abstract (beat-wise)</option><option value="grid">Grid (2×2 km)</option><option value="kml">KML area</option></select>
+    <div class="g"><label for="groupBy" style="margin:0">Group by</label><select id="groupBy"><option value="district">District</option><option value="division">Division</option><option value="range" selected>Range</option><option value="section">Section</option><option value="beat">Beat</option><option value="compt">Compt. No</option><option value="year">Year</option><option value="month">Month (photo)</option><option value="condition">Condition</option><option value="scheme">Scheme</option><option value="gridabs">Grid abstract (beat-wise)</option><option value="grid">Grid (2×2 km)</option><option value="kml">KML area</option></select>
     <label id="gridAllWrap" style="display:none;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="gridAll" style="width:20px;height:20px"> Include grids with no structures</label>
     <button class="btn pri" id="printRep" type="button">Print / save as PDF</button><button class="btn" id="copyRep" type="button">Copy as CSV</button><span class="sub" id="repMsg"></span></div></div>
    <div class="scroll" id="rep"></div>
@@ -378,6 +378,7 @@ body.adding .fbar,body.adding .status{display:none}
     <div><label for="a-range">Range <span class="req">*</span></label><select id="a-range" data-f="range" required></select><input type="text" class="other" id="a-range-o" placeholder="Type the range name" hidden></div>
     <div><label for="a-section">Section <span class="req">*</span></label><select id="a-section" data-f="section" required></select><input type="text" class="other" id="a-section-o" placeholder="Type the section name" hidden></div>
     <div><label for="a-beat">Beat <span class="req">*</span></label><select id="a-beat" data-f="beat" required></select><input type="text" class="other" id="a-beat-o" placeholder="Type the beat name" hidden></div>
+    <div style="grid-column:1/-1"><label for="a-cond">Condition <span class="req">*</span></label><select id="a-cond" required><option value="">Select condition</option><option>Good</option><option>Under Repair</option></select></div>
    </div>
    <label>Photo of the structure</label>
    <div class="phbox">
@@ -403,7 +404,6 @@ body.adding .fbar,body.adding .status{display:none}
      <div><label for="a-location">Location</label><input type="text" id="a-location" autocomplete="off"></div>
      <div><label for="a-grid">Grid ID</label><input type="text" id="a-grid" name="wg-grid-no" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-lpignore="true" placeholder="Set automatically"><div class="hint">Filled automatically from the location (2×2 km grid). Only needed if the point is outside all grid boxes.</div></div>
     </div>
-    <label for="a-remarks">Remarks</label><textarea id="a-remarks"></textarea>
    </details>
    <label for="a-code">Entry code</label><input type="password" id="a-code" autocomplete="off"><div class="hint">The code set by the administrator for adding records. Remembered on this device.</div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><button class="btn pri" type="submit" id="a-save">Save record</button><button class="btn" type="button" id="a-clear">Clear form</button></div>
@@ -468,11 +468,11 @@ const COLS = [
  ['lng','Longitude','Longitude'],['photo','Photo','Photo file'],['photoUrl','photo_URL','Photo link',['photourl']],
  ['date','Picture taken date','Photo date',['picturetakendate']],['time','Time','Photo time'],
  ['days','Days not filled','Days not filled',['daysnotfilled']],['grid','Grid_ID','Grid ID',['gridid']],
- ['zone','Core_buffer','Core / buffer',['corebuffer']],['remarks','Remarks','Remarks']];
+ ['zone','Core_buffer','Core / buffer',['corebuffer']],['condition','Condition','Condition',['condition','remarks']]];
 const LABEL = Object.fromEntries(COLS.map(c=>[c[0],c[2]])); LABEL.month='Month (photo)'; LABEL.kml='KML area'; LABEL.grid='Grid ID'; LABEL.district='District';
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const FILTERS = [['year','Year'],['month','Month'],['district','District'],['division','Division'],['range','Range'],['section','Section'],['beat','Beat'],['compt','Compt. No'],['structure','Structure'],['zone','core_buffer']];
-const TABLE = [['id','ID','n'],['structure','Structure'],['division','Division'],['range','Range'],['section','Section'],['beat','Beat'],['compt','Compt. No','n'],['year','Year','n'],['date','Photo date'],['zone','Core / buffer'],['scheme','Scheme']];
+const FILTERS = [['year','Year'],['month','Month'],['district','District'],['division','Division'],['range','Range'],['section','Section'],['beat','Beat'],['compt','Compt. No'],['structure','Structure'],['condition','Condition'],['zone','core_buffer']];
+const TABLE = [['id','ID','n'],['structure','Structure'],['condition','Condition'],['division','Division'],['range','Range'],['section','Section'],['beat','Beat'],['compt','Compt. No','n'],['year','Year','n'],['date','Photo date'],['zone','Core / buffer'],['scheme','Scheme']];
 const CH = ['#1f6f82','#c28a00','#c4552a','#3f8f4a','#8a4fbf','#5b6459','#b0306a','#2f5fb3'];   // chart colours
 const MC = ['#2ec5f0','#ffd23f','#ff7a45','#7cdb6b','#e879f9','#ffffff','#ff4d8d','#8fb3ff'];   // map colours (bright on imagery)
 
@@ -482,6 +482,9 @@ const norm = s => String(s ?? '').trim().replace(/\s+/g,' ').replace(/[.]+$/,'')
 const hkey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
 const DISTRICT_OF=Object.fromEntries(Object.entries(CONFIG.districts||{}).map(([d,v])=>[norm(d),v]));
 const districtOf=div=>DISTRICT_OF[norm(div)]||'';
+const COND_ORDER=['Good','Under Repair','Not entered'],COND_COL={'Good':'#16a34a','Under Repair':'#dc2626','Not entered':'#9ca3af'};
+const condNorm=v=>{const n=String(v||'').toLowerCase().replace(/[^a-z]/g,'');if(!n)return 'Not entered';if(n==='good')return 'Good';if(n.includes('repair'))return 'Under Repair';return String(v).trim();};
+const isRepair=r=>r.condition==='Under Repair';
 const fmtN = n => n.toLocaleString('en-IN');
 /* photos: Drive files shared "anyone with the link"; the thumbnail address loads as an image, the sheet's uc?export=view link does not */
 const pid=r=>{const u=r.photoUrl||'';const m=u.match(/[?&]id=([\w-]+)/)||u.match(/\/d\/([\w-]+)/);return m?m[1]:'';};
@@ -519,7 +522,7 @@ function toRecords(header,rows){
   const missing=map.filter(m=>m[1]<0&&['division','range','section','beat','structure','year'].includes(m[0])).map(m=>LABEL[m[0]]);
   if(missing.length)throw new Error('Sheet is missing expected columns: '+missing.join(', '));
   return rows.filter(r=>r.some(c=>String(c).trim())).map(r=>{const o={};map.forEach(([k,i])=>o[k]=i<0?'':String(r[i]??'').trim());
-    const d=parseDate(o.date);o._d=d&&d.m>=1&&d.m<=12?d:null;o.month=o._d?MONTHS[d.m-1]:'';o.district=districtOf(o.division);o._t=o._d?d.y*10000+d.m*100+d.d:0;
+    const d=parseDate(o.date);o._d=d&&d.m>=1&&d.m<=12?d:null;o.month=o._d?MONTHS[d.m-1]:'';o.district=districtOf(o.division);o.condition=condNorm(o.condition);o._t=o._d?d.y*10000+d.m*100+d.d:0;
     const la=parseFloat(o.lat),ln=parseFloat(o.lng);o._geo=isFinite(la)&&isFinite(ln)&&la>6&&la<37&&ln>68&&ln<98?[la,ln]:null;return o;});}
 async function load(){
   $('srcInfo').textContent='Loading records…';
@@ -547,7 +550,7 @@ async function load(){
 const inGrid=r=>!gridSel||String(r.grid).trim()===gridSel;
 const inGeo=r=>{if(!geoSel)return true;if(!r._geo)return false;return geoSel.polys.some(p=>pip(r._geo[1],r._geo[0],p));};
 const match=(r,skip)=>FILTERS.every(([k])=>k===skip||!sel[k]||norm(r[k])===sel[k])&&(!q||r.id.toLowerCase().includes(q)||r.location.toLowerCase().includes(q))&&inGeo(r)&&inGrid(r);
-const lab=(k,n)=>n?(labels[k]?.[n]||n):'Not entered';
+const lab=(k,n)=>n?(k==='condition'?(COND_ORDER.find(c=>norm(c)===n)||labels[k]?.[n]||n):(labels[k]?.[n]||n)):'Not entered';
 const optSort=(k,a,b)=>k==='month'?MONTHS.indexOf(labels.month[a])-MONTHS.indexOf(labels.month[b]):(['year','compt'].includes(k)&&!isNaN(a)&&!isNaN(b))?(k==='year'?b-a:a-b):labels[k][a].localeCompare(labels[k][b]);
 function renderFilters(){
   const focus=document.activeElement?.id;
@@ -612,7 +615,7 @@ function renderDash(){
   <div class="card w3"><h3>Water structures</h3><div class="big">${fmtN(view.length)}</div><div class="sub">matching records · each row is one structure</div></div>
   <div class="card w3"><h3>Structure types</h3><div class="kv">${typeOrder.filter(n=>c[n]).map(n=>`<span>${esc(lab('structure',n))}</span><b>${c[n]}</b>`).join('')}</div></div>
   <div class="card w3"><h3>Spread across the reserve</h3><div class="kv"><span>Districts</span><b>${d('district')}</b><span>Divisions</span><b>${d('division')}</b><span>Ranges</span><b>${d('range')}</b><span>Sections</span><b>${d('section')}</b><span>Beats</span><b>${d('beat')}</b><span>Compartments</span><b>${d('compt')}</b></div></div>
-  <div class="card w3"><h3>Record completeness</h3><div class="kv"><span>With photo link</span><b>${ph}</b><span>With map location</span><b>${geo}</b><span>Scheme entered</span><b>${sch}</b><span>Photo dates</span><b></b></div><div class="sub">${f(dated[0])} – ${f(dated.at(-1))}</div></div>
+  <div class="card w3"><h3>Record completeness</h3><div class="kv"><span>Good condition</span><b>${view.filter(r=>r.condition==='Good').length}</b><span>Under repair</span><b>${view.filter(isRepair).length}</b><span>Condition not entered</span><b>${view.filter(r=>r.condition==='Not entered').length}</b><span>With photo link</span><b>${ph}</b><span>With map location</span><b>${geo}</b><span>Scheme entered</span><b>${sch}</b><span>Photo dates</span><b></b></div><div class="sub">${f(dated[0])} – ${f(dated.at(-1))}</div></div>
   <div class="card w8"><h3>Structures by range <small>· coloured by structure type</small></h3>${hbars('range',view)}</div>
   <div class="card w4"><h3>Core / buffer</h3>${donut('zone')}</div>
   <div class="card"><h3>Structures by year <small>· sheet “Year” column</small></h3>${columns(byYear(view))}</div>
@@ -633,10 +636,11 @@ function pivot(k,rows){
 function tagAreas(rows){const polys=kmlLayers.filter(l=>l.visible).flatMap(l=>l.polys);for(const r of rows){r._area='';if(!r._geo)continue;const p=polys.find(p=>pip(r._geo[1],r._geo[0],p.ring?p:p));if(p)r._area=p.name;}return polys.length>0;}
 function reportTable(k,rows){
   if(k==='kml'&&!tagAreas(rows))return {html:'<div class="state"><strong>No KML areas loaded</strong>Upload a KML or KMZ file with boundaries on the Map page to group structures by area.</div>',csv:''};
-  const {keys,g,name}=pivot(k,rows);const types=typeOrder,zones=zoneOrder;
-  const head=[LABEL[k]||k,...types.map(t=>lab('structure',t)),...zones.map(z=>lab('zone',z)),'Total'];
-  const line=n=>{const rs=g[n],ct=count(rs,'structure'),cz=count(rs,'zone');return [name(n),...types.map(t=>ct[t]||0),...zones.map(z=>cz[z]||0),rs.length];};
-  const body=keys.map(line);const ct=count(rows,'structure'),cz=count(rows,'zone');const tot=['Total',...types.map(t=>ct[t]||0),...zones.map(z=>cz[z]||0),rows.length];
+  const {keys,g,name}=pivot(k,rows);const types=typeOrder,zones=zoneOrder;const conds=COND_ORDER.filter(c=>rows.some(r=>r.condition===c));
+  const cc=rs=>{const c={};for(const r of rs)c[r.condition]=(c[r.condition]||0)+1;return c;};
+  const head=[LABEL[k]||k,...types.map(t=>lab('structure',t)),...zones.map(z=>lab('zone',z)),...conds,'Total'];
+  const line=n=>{const rs=g[n],ct=count(rs,'structure'),cz=count(rs,'zone'),cd=cc(rs);return [name(n),...types.map(t=>ct[t]||0),...zones.map(z=>cz[z]||0),...conds.map(c=>cd[c]||0),rs.length];};
+  const body=keys.map(line);const ct=count(rows,'structure'),cz=count(rows,'zone'),cd=cc(rows);const tot=['Total',...types.map(t=>ct[t]||0),...zones.map(z=>cz[z]||0),...conds.map(c=>cd[c]||0),rows.length];
   const html=`<table><thead><tr>${head.map((h,i)=>`<th class="${i?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map((v,i)=>`<td class="${i?'n':''}">${i&&!v?'<span class="sub">0</span>':esc(v)}</td>`).join('')}</tr>`).join('')}<tr class="tot">${tot.map((v,i)=>`<td class="${i?'n':''}">${esc(v)}</td>`).join('')}</tr></tbody></table>`;
   const cell=v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v;
   return {html,csv:[head,...body,tot].map(r=>r.map(cell).join(',')).join('\n'),n:keys.length};
@@ -671,10 +675,10 @@ async function gridAbstract(rows){
   const byG={};for(const r of rows){const g=String(r.grid).trim();(byG[g]||=[]).push(r);}
   const tree={};
   for(const g of gs){const d=g.division||'—',ra=g.range||'—',se=g.section||'—',b=g.beat||'—';(((tree[d]||={})[ra]||={})[se]||={})[b]||=[];tree[d][ra][se][b].push(g);}
-  const stat=grids=>{const w=grids.filter(g=>(byG[g.id]||[]).length).length;return [grids.length,w,grids.length-w,grids.length?(w/grids.length*100).toFixed(1)+'%':'–'];};
-  const head=['Sl.No','Division','Range','Section','Beat','No. of total grids','No. of grids with water','No. of grids without water','Percentage (with water)'];
+  const stat=grids=>{let w=0,rep=0;for(const g of grids){const rs=byG[g.id]||[];if(rs.some(r=>!isRepair(r)))w++;else if(rs.length)rep++;}return [grids.length,w,rep,grids.length-w-rep,grids.length?(w/grids.length*100).toFixed(1)+'%':'–'];};
+  const head=['Sl.No','Division','Range','Section','Beat','No. of total grids','No. of grids with water (good)','No. of grids – all structures under repair','No. of grids without water','Percentage (with water)'];
   const body=[];const html=[];let sl=0;const cmpN=(a,b)=>a.localeCompare(b);
-  const tr=(cells,cls)=>`<tr${cls?` class="${cls}"`:''}>${cells.map((v,i)=>`<td class="${i>=5||i===0?'n':''}">${i===7&&v>0&&!cls?`<span style="color:#b91c1c">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`;
+  const tr=(cells,cls)=>`<tr${cls?` class="${cls}"`:''}>${cells.map((v,i)=>`<td class="${i>=5||i===0?'n':''}">${(i===7||i===8)&&v>0&&!cls?`<span style="color:#b91c1c">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`;
   const all=[];
   for(const d of Object.keys(tree).sort(cmpN)){const dg=[];
     for(const ra of Object.keys(tree[d]).sort(cmpN)){const rg=[];
@@ -682,7 +686,7 @@ async function gridAbstract(rows){
       const st=['',d,`${ra} range total`,'','',...stat(rg)];body.push(st);html.push(tr(st,'subt'));dg.push(...rg);}
     const dt=['',`${d} division total`,'','','',...stat(dg)];body.push(dt);html.push(tr(dt,'tot'));all.push(...dg);}
   const gt=['','Grand total','','','',...stat(all)];body.push(gt);html.push(tr(gt,'tot'));
-  const table=`<p class="sub" style="margin:10px 14px">“With water” = the grid has at least one water structure in the sheet (by Grid_ID). Grids are assigned to division, range, section and beat by the 2×2 km grid file.</p>
+  const table=`<p class="sub" style="margin:10px 14px">“With water (good)” = at least one structure in the grid (by Grid_ID) is not under repair. Grids whose structures are all Under Repair are counted separately. Grids are assigned to division, range, section and beat by the 2×2 km grid file.</p>
    <table><thead><tr>${head.map((h,i)=>`<th class="${i>=5||i===0?'n':''}" style="white-space:normal">${esc(h)}</th>`).join('')}</tr></thead><tbody>${html.join('')}</tbody></table>`;
   const cell=v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v;
   return {html:table,csv:[head,...body].map(r=>r.map(cell).join(',')).join('\n')};
@@ -702,7 +706,7 @@ async function renderReports(){
 }
 
 /* ---------- detailed (printable) report ---------- */
-const DOC_SECS=[{k:'district',t:'By district'},{k:'division',t:'By division'},{k:'range',t:'By range'},{k:'section',t:'By section'},{k:'beat',t:'By beat'},{k:'compt',t:'By compartment (Compt. No)'},{k:'gridabs',t:'Grid abstract (beat-wise)'},{k:'grid',t:'By grid (2×2 km)'},{k:'year',t:'By year (sheet “Year”)'},{k:'month',t:'By month of photo'},{k:'scheme',t:'By scheme'},{k:'kml',t:'By uploaded KML area'}];
+const DOC_SECS=[{k:'district',t:'By district'},{k:'division',t:'By division'},{k:'range',t:'By range'},{k:'section',t:'By section'},{k:'beat',t:'By beat'},{k:'compt',t:'By compartment (Compt. No)'},{k:'gridabs',t:'Grid abstract (beat-wise)'},{k:'grid',t:'By grid (2×2 km)'},{k:'year',t:'By year (sheet “Year”)'},{k:'month',t:'By month of photo'},{k:'condition',t:'By condition'},{k:'scheme',t:'By scheme'},{k:'kml',t:'By uploaded KML area'}];
 let docSel={division:1,range:1,section:1,grid:1,year:1,month:1,scheme:1,kml:1};
 try{const v=JSON.parse(localStorage.getItem('atr-wg-doc')||'null');if(v)docSel=v;}catch(e){}
 $('secOpts').innerHTML=DOC_SECS.map((d,i)=>`<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" data-sec="${d.k}" style="width:20px;height:20px"${docSel[d.k]?' checked':''}> ${i+1}. ${d.t}</label>`).join('');
@@ -861,10 +865,10 @@ $('a-rmph').addEventListener('click',()=>{addPhoto=null;$('a-img').removeAttribu
 $('a-gps').addEventListener('click',()=>gpsNow(false));
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
-  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','remarks'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-rmph').click();}
+  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-rmph').click();}
 $('a-clear').addEventListener('click',()=>{clearAdd(false);$('a-msg').hidden=true;});
 $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)return;
-  const rec={structure:aVal('structure'),division:aVal('division'),range:aVal('range'),section:aVal('section'),beat:aVal('beat')};
+  const rec={structure:aVal('structure'),division:aVal('division'),range:aVal('range'),section:aVal('section'),beat:aVal('beat'),condition:$('a-cond').value};
   const miss=Object.entries(rec).filter(([,v])=>!v).map(([k])=>LABEL[k]);
   if(miss.length){msgA('err','Please fill in: '+esc(miss.join(', ')));return;}
   const lat=$('a-lat').value.trim(),lng=$('a-lng').value.trim();
@@ -872,7 +876,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
   if(!(isFinite(+lat)&&isFinite(+lng)&&+lat>6&&+lat<37&&+lng>68&&+lng<98)){msgA('err','Latitude and longitude must be decimal numbers in India, for example 16.44747 and 79.16115.');$('a-lat').focus();return;}
   if(!(await checkDup(false))){msgA('err','<b>Not saved.</b> A record already exists within ±0.00200 of this latitude and longitude.');return;}
   const d=$('a-date').value||todayISO();const [Y,M,D]=d.split('-');
-  Object.assign(rec,{date:`${D}/${M}/${Y}`,compt:$('a-compt').value.trim(),year:$('a-year').value.trim(),zone:$('a-zone').value,scheme:$('a-scheme').value.trim(),location:$('a-location').value.trim(),grid:(/^\d+$/.test($('a-grid').value.trim())?$('a-grid').value.trim():''),lat,lng,remarks:$('a-remarks').value.trim()});
+  Object.assign(rec,{date:`${D}/${M}/${Y}`,compt:$('a-compt').value.trim(),year:$('a-year').value.trim(),zone:$('a-zone').value,scheme:$('a-scheme').value.trim(),location:$('a-location').value.trim(),grid:(/^\d+$/.test($('a-grid').value.trim())?$('a-grid').value.trim():''),lat,lng,condition:$('a-cond').value});
   if(!CONFIG.appsScriptUrl){msgA('err','Saving is not set up yet: the Apps Script link (appsScriptUrl) is missing in the page settings. Nothing was saved.');return;}
   const code=$('a-code').value;try{localStorage.setItem('atr-wg-code',code);}catch(e){}
   addBusy=true;$('a-save').disabled=true;$('a-save').textContent='Saving…';msgA('info',addPhoto?'Uploading photo and saving the record…':'Saving the record…');
@@ -895,7 +899,7 @@ function renderTable(){
   if(!view.length){$('tbl').innerHTML=`<div class="state"><strong>No records match these filters</strong>Remove a filter or press Reset filters.</div>`;$('pager').hidden=true;return;}
   const pages=Math.max(1,Math.ceil(view.length/size));page=Math.min(page,pages);const rows=view.slice((page-1)*size,page*size);
   $('tbl').innerHTML=`<div class="scroll"><table class="stack"><thead><tr>${TABLE.map(([k,l,n])=>`<th class="${n||''}" aria-sort="${sort.k===k?(sort.dir>0?'ascending':'descending'):'none'}"><button type="button" data-sort="${k}">${esc(l)}<span aria-hidden="true">${sort.k===k?(sort.dir>0?'▲':'▼'):'↕'}</span></button></th>`).join('')}</tr></thead><tbody>${
-    rows.map(r=>`<tr tabindex="0" data-id="${esc(r.id)}">${TABLE.map(([k,l,n])=>`<td class="${n||''}" data-l="${esc(l)}">${k==='zone'&&r[k]?`<span class="tag">${esc(r[k])}</span>`:esc(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    rows.map(r=>`<tr tabindex="0" data-id="${esc(r.id)}">${TABLE.map(([k,l,n])=>`<td class="${n||''}" data-l="${esc(l)}">${k==='zone'&&r[k]?`<span class="tag">${esc(r[k])}</span>`:k==='condition'?`<span class="tag" style="background:${COND_COL[r[k]]||'#e5e7eb'};color:${r[k]==='Not entered'?'#1f2937':'#fff'}">${esc(r[k])}</span>`:esc(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const p=$('pager');p.hidden=false;
   p.innerHTML=`<div class="g"><label for="psize" style="margin:0">Rows per page</label><select id="psize">${[25,50,100,200].map(s=>`<option${s==size?' selected':''}>${s}</option>`).join('')}</select></div>
    <div class="g"><button class="btn" type="button" data-pg="-1"${page<=1?' disabled':''}>Previous</button><span>Page ${page} of ${pages}</span><button class="btn" type="button" data-pg="1"${page>=pages?' disabled':''}>Next</button></div>`;
@@ -997,13 +1001,13 @@ function popup(r){return `<div class="pop">${pid(r)?`<div class="im" data-ph="${
 function renderMap(){
   if(!initMap())return;
   setTimeout(()=>map.invalidateSize(),0);
-  const by=$('colorBy').value,ord=by==='zone'?zoneOrder:typeOrder;
-  const col=r=>MC[Math.min(Math.max(ord.indexOf(norm(r[by])),0),MC.length-1)];
+  const by=$('colorBy').value,ord=by==='zone'?zoneOrder:by==='condition'?COND_ORDER.map(c=>norm(c)):typeOrder;
+  const col=r=>by==='condition'?(COND_COL[r.condition]||'#9ca3af'):MC[Math.min(Math.max(ord.indexOf(norm(r[by])),0),MC.length-1)];
   ptLayer.clearLayers();mkById={};const pts=[];
   for(const r of view){if(!r._geo)continue;pts.push(r._geo);
     const m=L.circleMarker(r._geo,{bubblingMouseEvents:false,radius:6,color:'#10231a',weight:1.5,fillColor:col(r),fillOpacity:.95}).bindPopup(()=>popup(r),{maxWidth:290,minWidth:250}).bindTooltip(`${r.structure} · ${r.id}`);
     m.addTo(ptLayer);mkById[r.id]=m;}
-  $('mlegend').innerHTML=ord.map((n,i)=>{const c=count(view,by)[n]||0;return `<span><i class="sw" style="background:${MC[Math.min(i,MC.length-1)]};border:1px solid #10231a;border-radius:50%"></i>${esc(lab(by,n))} (${c})</span>`;}).join('');
+  $('mlegend').innerHTML=ord.map((n,i)=>{const c=count(view,by)[n]||0;return `<span><i class="sw" style="background:${by==='condition'?(COND_COL[lab('condition',n)]||'#9ca3af'):MC[Math.min(i,MC.length-1)]};border:1px solid #10231a;border-radius:50%"></i>${esc(lab(by,n))} (${c})</span>`;}).join('');
   const off=view.length-pts.length;
   $('mcount').innerHTML=`${fmtN(pts.length)} structures on the map${off?` · <b>${off}</b> not shown (location missing or not valid: ${view.filter(r=>!r._geo).slice(0,6).map(r=>`<a href="#" data-rec="${esc(r.id)}">${esc(r.id)}</a>`).join(', ')}${off>6?'…':''})`:''}`;
   if(fitPending&&pts.length){map.fitBounds(pts,{padding:[30,30],maxZoom:15});fitPending=false;}
@@ -1087,11 +1091,11 @@ function drawGrids(){
   // show only grids of the selected division/range/section/beat when the names match the grid file
   let gs=GRIDS;if(sel.district){const m=gs.filter(g=>norm(districtOf(g.division))===sel.district);if(m.length)gs=m;}for(const [k,f] of [['division','division'],['range','range'],['section','section'],['beat','beat']])if(sel[k]){const m=gs.filter(g=>norm(g[f])===sel[k]);if(m.length)gs=m;}
   const redOnly=$('gridRedOnly').checked;gridLayer=L.featureGroup();let green=0,red=0;
-  for(const g of gs){const rs=byGrid[g.id]||[];const ok=rs.length>0;ok?green++:red++;if(redOnly&&ok)continue;
+  for(const g of gs){const rs=byGrid[g.id]||[];const ok=rs.some(r=>!isRepair(r));const allRep=rs.length>0&&!ok;ok?green++:red++;if(redOnly&&ok)continue;
     L.polygon(g.ll,{bubblingMouseEvents:false,color:ok?'#14532d':'#7f1d1d',weight:1,fillColor:ok?'#22c55e':'#ef4444',fillOpacity:ok?.35:.22})
-     .bindTooltip(`Grid ${esc(g.id)} · ${ok?rs.length+' structure'+(rs.length>1?'s':''):'not in sheet'}`,{sticky:true})
+     .bindTooltip(`Grid ${esc(g.id)} · ${rs.length?rs.length+' structure'+(rs.length>1?'s':'')+(allRep?' – all under repair':''):'no structure'}`,{sticky:true})
      .bindPopup(()=>`<div class="pop"><h4>Grid ${esc(g.id)}</h4><b>Beat</b>${esc(g.beat)}<br><b>Section</b>${esc(g.section)}<br><b>Range</b>${esc(g.range)}<br><b>Division</b>${esc(g.division)}<br><b>Block</b>${esc(g.block)}<br><b>Area</b>${esc(g.area)} km²<br>
-       ${ok?`<b>Structures</b>${rs.length}<br>${rs.slice(0,15).map(r=>`<a href="#" data-rec="${esc(r.id)}">${esc(r.id)}</a> ${esc(r.structure)}`).join('<br>')}${rs.length>15?`<br>… and ${rs.length-15} more`:''}<br><a href="#" data-grid="${esc(g.id)}">Show only this grid's structures</a>`:'<b style="color:#b91c1c;min-width:0">No record in the sheet has this Grid_ID.</b>'}</div>`,{maxWidth:280})
+       ${rs.length?`${allRep?'<b style="color:#b91c1c;min-width:0">All structures in this grid are Under Repair.</b><br>':''}<b>Structures</b>${rs.length}<br>${rs.slice(0,15).map(r=>`<a href="#" data-rec="${esc(r.id)}">${esc(r.id)}</a> ${esc(r.structure)} · <span style="color:${COND_COL[r.condition]}">${esc(r.condition)}</span>`).join('<br>')}${rs.length>15?`<br>… and ${rs.length-15} more`:''}<br><a href="#" data-grid="${esc(g.id)}">Show only this grid's structures</a>`:'<b style="color:#b91c1c;min-width:0">No record in the sheet has this Grid_ID.</b>'}</div>`,{maxWidth:280})
      .addTo(gridLayer);}
   gridLayer.addTo(map);gridLayer.bringToBack();
   $('gridMsg').innerHTML=`<b>${green}</b> of ${gs.length} grid boxes have records (green), <b>${red}</b> have none (red)${gs.length<GRIDS.length?' — limited to the selected area':''}. Counts follow the current filters.`;
