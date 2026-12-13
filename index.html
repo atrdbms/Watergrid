@@ -186,6 +186,12 @@ body.adding .fbar,body.adding .status{display:none}
 #camMsg{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-size:14px;text-align:center;text-shadow:0 1px 3px #000}
 #dup{position:fixed;inset:0;background:rgba(10,20,14,.55);display:none;align-items:center;justify-content:center;z-index:1900;padding:14px}
 #dup.open{display:flex}
+.btn.del{color:#b91c1c;border-color:#e5a3a3}.btn.del:hover{background:#fdecec;border-color:#b91c1c}.btn.delx{background:#b91c1c;color:#fff;border-color:#b91c1c}.btn.delx:disabled{opacity:.45;cursor:not-allowed}
+td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
+#del{position:fixed;inset:0;background:rgba(10,20,14,.55);display:none;align-items:center;justify-content:center;z-index:2100;padding:14px}#del.open{display:flex}
+#del .p{background:var(--panel);color:var(--ink);border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:18px 20px;border-top:5px solid #b91c1c}
+#del h2{margin:0 0 6px;font-size:20px;color:#b91c1c}#del .dr{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:start;border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0}
+#del .dr .im{aspect-ratio:4/3;overflow:hidden;border-radius:6px;background:var(--ws)}#del .dr img{width:100%;height:100%;object-fit:cover}
 #dup .p{background:var(--panel);color:var(--ink);border-radius:12px;max-width:620px;width:100%;max-height:90vh;overflow:auto;padding:18px 20px;border-top:5px solid var(--warn)}
 #dup h2{margin:0 0 4px;font-size:20px;color:var(--warn)}
 .dupr{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px;font-size:14px}
@@ -423,6 +429,17 @@ body.adding .fbar,body.adding .status{display:none}
 </main>
 
 <div id="repPrint" class="doc" aria-hidden="true"></div>
+<div id="del" role="dialog" aria-modal="true" aria-labelledby="delT"><div class="p">
+ <h2 id="delT">Delete record?</h2>
+ <div id="delBody"></div>
+ <div id="delStep2" hidden>
+  <p style="margin:8px 0"><b>Second confirmation.</b> The record will be removed from the Google Sheet and from this website. (A copy is kept in the sheet's <b>deleted_records</b> tab.)</p>
+  <label for="delId">Type the record ID <b id="delIdShow"></b> to confirm</label><input type="text" id="delId" inputmode="numeric" autocomplete="off">
+  <label for="delCode">Entry code</label><input type="password" id="delCode" autocomplete="off">
+ </div>
+ <div class="fmsg" id="delMsg" hidden role="status"></div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" type="button" id="delCancel">Cancel – keep it</button><button class="btn delx" type="button" id="delGo">Yes, delete this record</button></div>
+</div></div>
 <div id="dup" role="dialog" aria-modal="true" aria-labelledby="dupT"><div class="p">
  <h2 id="dupT">A record already exists at this location</h2>
  <p class="sub" id="dupSub"></p>
@@ -433,7 +450,7 @@ body.adding .fbar,body.adding .status{display:none}
 <div class="cbar"><button class="btn" type="button" id="camCancel">Cancel</button><button class="shoot" type="button" id="camShot" aria-label="Take photo"></button><button class="btn" type="button" id="camFlip">Switch camera</button></div><div id="camMsg"></div></div>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer"><div class="top"><b id="lbT"></b><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="lbOpen" target="_blank" rel="noopener">Open in Drive</a><button class="btn" id="lbRec" type="button">Full record</button><button class="btn" id="lbMap" type="button">Show on map</button><a class="btn" id="lbEarth" target="_blank" rel="noopener">Google Earth</a><button class="btn" id="lbClose" type="button">Close</button></div></div>
 <div class="mid" id="lbImg"></div><div class="bot"><button class="btn" id="lbPrev" type="button">← Previous</button><span id="lbCap"></span><button class="btn" id="lbNext" type="button">Next →</button></div></div>
-<div id="detail" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="p"><div class="ph"><h2 id="dTitle">Record</h2><button class="btn" id="dClose" type="button">Close</button></div><dl id="dBody"></dl><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="dMap" type="button">Show on map</button><a class="btn" id="dEarth" target="_blank" rel="noopener">Open in Google Earth</a></div></div></div>
+<div id="detail" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="p"><div class="ph"><h2 id="dTitle">Record</h2><button class="btn" id="dClose" type="button">Close</button></div><dl id="dBody"></dl><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="dMap" type="button">Show on map</button><a class="btn" id="dEarth" target="_blank" rel="noopener">Open in Google Earth</a><button class="btn del" id="dDel" type="button">Delete record</button></div></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -980,8 +997,8 @@ const cmp=(a,b,k)=>{if(k==='date')return a._t-b._t;const x=a[k],y=b[k];
 function renderTable(){
   if(!view.length){$('tbl').innerHTML=`<div class="state"><strong>No records match these filters</strong>Remove a filter or press Reset filters.</div>`;$('pager').hidden=true;return;}
   const pages=Math.max(1,Math.ceil(view.length/size));page=Math.min(page,pages);const rows=view.slice((page-1)*size,page*size);
-  $('tbl').innerHTML=`<div class="scroll"><table class="stack"><thead><tr>${TABLE.map(([k,l,n])=>`<th class="${n||''}" aria-sort="${sort.k===k?(sort.dir>0?'ascending':'descending'):'none'}"><button type="button" data-sort="${k}">${esc(l)}<span aria-hidden="true">${sort.k===k?(sort.dir>0?'▲':'▼'):'↕'}</span></button></th>`).join('')}</tr></thead><tbody>${
-    rows.map(r=>`<tr tabindex="0" data-id="${esc(r.id)}">${TABLE.map(([k,l,n])=>`<td class="${n||''}" data-l="${esc(l)}">${k==='zone'&&r[k]?`<span class="tag">${esc(r[k])}</span>`:k==='condition'?`<span class="tag" style="background:${COND_COL[r[k]]||'#e5e7eb'};color:${r[k]==='Not entered'?'#1f2937':'#fff'}">${esc(r[k])}</span>`:esc(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  $('tbl').innerHTML=`<div class="scroll"><table class="stack"><thead><tr>${TABLE.map(([k,l,n])=>`<th class="${n||''}" aria-sort="${sort.k===k?(sort.dir>0?'ascending':'descending'):'none'}"><button type="button" data-sort="${k}">${esc(l)}<span aria-hidden="true">${sort.k===k?(sort.dir>0?'▲':'▼'):'↕'}</span></button></th>`).join('')}<th>Action</th></tr></thead><tbody>${
+    rows.map(r=>`<tr tabindex="0" data-id="${esc(r.id)}">${TABLE.map(([k,l,n])=>`<td class="${n||''}" data-l="${esc(l)}">${k==='zone'&&r[k]?`<span class="tag">${esc(r[k])}</span>`:k==='condition'?`<span class="tag" style="background:${COND_COL[r[k]]||'#e5e7eb'};color:${r[k]==='Not entered'?'#1f2937':'#fff'}">${esc(r[k])}</span>`:esc(r[k])}</td>`).join('')}<td data-l="Action"><button class="btn del" type="button" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
   const p=$('pager');p.hidden=false;
   p.innerHTML=`<div class="g"><label for="psize" style="margin:0">Rows per page</label><select id="psize">${[25,50,100,200].map(s=>`<option${s==size?' selected':''}>${s}</option>`).join('')}</select></div>
    <div class="g"><button class="btn" type="button" data-pg="-1"${page<=1?' disabled':''}>Previous</button><span>Page ${page} of ${pages}</span><button class="btn" type="button" data-pg="1"${page>=pages?' disabled':''}>Next</button></div>`;
@@ -994,6 +1011,37 @@ function openDetail(id){const r=ALL.find(x=>x.id===id);if(!r)return;curDetail=r;
     if(k==='lng'&&r._geo)v+=` · <a href="https://www.google.com/maps?q=${r._geo[0]},${r._geo[1]}&t=k" target="_blank" rel="noopener">Google Maps</a> · <a href="${earthUrl(r._geo[0],r._geo[1])}" target="_blank" rel="noopener">Google Earth</a>`;
     return `<dt>${esc(LABEL[k])}</dt><dd>${v}</dd>`;}).join('')+(!r._geo?'<dt>Note</dt><dd>Latitude/longitude missing or not valid, so this record is not on the map.</dd>':'');
   $('dMap').hidden=!r._geo;$('dEarth').hidden=!r._geo;if(r._geo)$('dEarth').href=earthUrl(r._geo[0],r._geo[1]);$('detail').classList.add('open');$('dClose').focus();}
+
+/* ---------- delete a record (asks twice) ---------- */
+let delRec=null,delBusy=false;
+function delMsg(k,h){const m=$('delMsg');if(!h){m.hidden=true;return;}m.className='fmsg '+k;m.innerHTML=h;m.hidden=false;}
+function askDelete(id){const r=ALL.find(x=>x.id===id);if(!r)return;delRec=r;
+  $('delT').textContent=`Delete record ${r.id}?`;
+  $('delBody').innerHTML=`<p style="margin:0">Step 1 of 2. Check that this is the record you want to delete.</p><div class="dr"><div class="im">${pimg(r,240,true)}</div><div><b>ID ${esc(r.id)} · ${esc(r.structure)}</b><br>${esc(r.division)} › ${esc(r.range)} › ${esc(r.section)} › ${esc(r.beat)}<br>Compt. ${esc(r.compt||'—')} · Lat ${esc(r.lat||'—')}, Long ${esc(r.lng||'—')}<br><span class="sub">Photo date ${esc(r.date||'—')} · ${esc(r.condition)}</span></div></div>`;
+  $('delStep2').hidden=true;$('delId').value='';$('delIdShow').textContent=r.id;try{$('delCode').value=localStorage.getItem('atr-wg-code')||'';}catch(e){}
+  $('delGo').textContent='Yes, delete this record';$('delGo').disabled=false;$('delGo').dataset.step='1';delMsg();$('del').classList.add('open');$('delCancel').focus();}
+function closeDel(){if(delBusy)return;$('del').classList.remove('open');delRec=null;}
+$('delCancel').addEventListener('click',closeDel);
+$('del').addEventListener('click',e=>{if(e.target.id==='del')closeDel();});
+$('delId').addEventListener('input',()=>{$('delGo').disabled=$('delId').value.trim()!==delRec?.id;});
+$('dDel').addEventListener('click',()=>{if(curDetail)askDelete(curDetail.id);});
+$('delGo').addEventListener('click',async()=>{const r=delRec;if(!r||delBusy)return;const g=$('delGo');
+  if(g.dataset.step==='1'){g.dataset.step='2';$('delT').textContent=`Are you sure? Record ${r.id} will be deleted`;$('delBody').querySelector('p').textContent='Step 2 of 2.';
+    $('delStep2').hidden=false;g.textContent='Yes, delete it now';g.disabled=true;$('delId').focus();return;}
+  if($('delId').value.trim()!==r.id){delMsg('err','The ID you typed does not match.');return;}
+  if(!CONFIG.appsScriptUrl){delMsg('err','Deleting is not set up: the Apps Script link is missing.');return;}
+  const code=$('delCode').value;try{localStorage.setItem('atr-wg-code',code);}catch(e){}
+  delBusy=true;g.disabled=true;g.textContent='Deleting…';delMsg('info','Deleting the record from the Google Sheet…');
+  try{const res=await fetch(CONFIG.appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delete',id:r.id,structure:r.structure,code})});
+    const j=await res.json();
+    if(!j.ok)throw new Error(j.error||'The sheet did not delete the record');
+    if(!j.deleted)throw new Error('The Apps Script is an older version that cannot delete. The administrator needs to update it (see the instructions) and deploy a new version.');
+    const i=ALL.indexOf(r);if(i>=0)ALL.splice(i,1);delBusy=false;
+    $('del').classList.remove('open');$('detail').classList.remove('open');delRec=null;render();
+    const t=document.createElement('div');t.className='fmsg ok';t.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2200;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+    t.innerHTML=`<b>Record ${esc(r.id)} deleted.</b> A copy is kept in the sheet's deleted_records tab.`;document.body.appendChild(t);setTimeout(()=>t.remove(),6000);
+  }catch(err){delBusy=false;g.disabled=false;g.textContent='Yes, delete it now';
+    delMsg('err',`<b>Not deleted.</b> ${esc(err.message==='Failed to fetch'?'Could not reach the Google Sheet service (check the internet connection).':err.message)}`);}});
 
 /* ---------- map ---------- */
 let map=null,ptLayer=null,phLayer=null,bases={},baseCur=null,tileFail=0,tileOk=0,fitPending=true,mkById={};
@@ -1248,8 +1296,8 @@ let qt;$('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{q
 $('reset').addEventListener('click',()=>{sel={};q='';geoSel=null;gridSel='';$('q').value='';page=1;fitPending=true;render();});
 $('chips').addEventListener('click',e=>{const k=e.target.dataset.clear;if(!k)return;if(k==='q'){q='';$('q').value='';}else if(k==='geo')geoSel=null;else if(k==='grid')gridSel='';else delete sel[k];page=1;fitPending=true;render();});
 $('tbl').addEventListener('click',e=>{const s=e.target.closest('[data-sort]');if(s){const k=s.dataset.sort;sort=sort.k===k?{k,dir:-sort.dir}:{k,dir:1};render();$('tbl').querySelector(`[data-sort="${k}"]`)?.focus();return;}
-  const tr=e.target.closest('tr[data-id]');if(tr)openDetail(tr.dataset.id);});
-$('tbl').addEventListener('keydown',e=>{const tr=e.target.closest?.('tr[data-id]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(tr.dataset.id);}});
+  const db=e.target.closest('[data-del]');if(db){e.stopPropagation();askDelete(db.dataset.del);return;}const tr=e.target.closest('tr[data-id]');if(tr)openDetail(tr.dataset.id);});
+$('tbl').addEventListener('keydown',e=>{if(e.target.closest?.('[data-del]'))return;const tr=e.target.closest?.('tr[data-id]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(tr.dataset.id);}});
 $('pager').addEventListener('click',e=>{const b=e.target.closest('[data-pg]');if(!b)return;page+=+b.dataset.pg;renderTable();$('tbl').scrollIntoView({block:'start'});});
 $('pager').addEventListener('change',e=>{if(e.target.id==='psize'){size=+e.target.value;page=1;renderTable();save();}});
 $('detail').addEventListener('click',e=>{if(e.target.id==='detail'||e.target.id==='dClose')$('detail').classList.remove('open');});

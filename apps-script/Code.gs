@@ -7,6 +7,7 @@
  * in the same project (e.g. an AppSheet photo-URL script) without clashing.
  *
  * What it does when the website sends a new record:
+ *  - deletes a record when asked (the row is kept in the "deleted_records" tab)
  *  - checks the entry code (Script property ENTRY_CODE, if set)
  *  - gives the record the next ID_No
  *  - saves the photo (if any) into the Drive folder WG_PHOTO_FOLDER_ID,
@@ -26,6 +27,8 @@ function doPost(e) {
 
     const code = PropertiesService.getScriptProperties().getProperty('ENTRY_CODE');
     if (code && String(d.code || '') !== code) return wgOut({ ok: false, error: 'The entry code is not correct.' });
+
+    if (d.action === 'delete') return wgDelete(d);
 
     const required = { structure: 'Structure', division: 'Division', range: 'Range', section: 'Section', beat: 'Beat', condition: 'Condition' };
     const missing = Object.keys(required).filter(k => !String(d[k] || '').trim()).map(k => required[k]);
@@ -121,6 +124,37 @@ function doPost(e) {
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
+}
+
+/* Delete a record: the row is moved to the "deleted_records" tab (with the date and time of deletion), then removed from the main tab. */
+function wgDelete(d) {
+  const id = String(d.id || '').trim();
+  if (!/^\d+$/.test(id)) return wgOut({ ok: false, error: 'No record ID given.' });
+  const ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(WG_SHEET_NAME);
+  if (!sh) return wgOut({ ok: false, error: 'Tab "' + WG_SHEET_NAME + '" not found in the sheet.' });
+  const lastCol = sh.getLastColumn(), lastRow = sh.getLastRow();
+  const head = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  const key = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ci = head.map(key).indexOf('idno');
+  if (ci < 0) return wgOut({ ok: false, error: 'Column ID_No not found in the sheet.' });
+  if (lastRow < 2) return wgOut({ ok: false, error: 'Record ' + id + ' was not found.' });
+  const ids = sh.getRange(2, ci + 1, lastRow - 1, 1).getValues().map(r => String(r[0]).trim());
+  const hits = [];
+  ids.forEach((v, i) => { if (v === id) hits.push(i + 2); });
+  if (!hits.length) return wgOut({ ok: false, error: 'Record ' + id + ' was not found (it may already be deleted).' });
+  if (hits.length > 1) return wgOut({ ok: false, error: 'More than one row has ID ' + id + '. Delete it in the sheet directly.' });
+  const row = hits[0];
+  const si = head.map(key).indexOf('structure');
+  if (d.structure && si >= 0) {
+    const s = String(sh.getRange(row, si + 1).getValue()).trim().toLowerCase();
+    if (s && s !== String(d.structure).trim().toLowerCase()) return wgOut({ ok: false, error: 'Record ' + id + ' in the sheet is not a ' + d.structure + '. Nothing was deleted; reload the page and try again.' });
+  }
+  let bin = ss.getSheetByName('deleted_records');
+  if (!bin) { bin = ss.insertSheet('deleted_records'); bin.getRange(1, 1, 1, lastCol + 1).setValues([head.concat(['Deleted on'])]); bin.setFrozenRows(1); }
+  const vals = sh.getRange(row, 1, 1, lastCol).getValues()[0];
+  bin.appendRow(vals.concat([Utilities.formatDate(new Date(), WG_TIME_ZONE, 'dd/MM/yyyy HH:mm:ss')]));
+  sh.deleteRow(row);
+  return wgOut({ ok: true, id: Number(id), deleted: true });
 }
 
 function doGet() {
