@@ -384,7 +384,8 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
     <div><label for="a-range">Range <span class="req">*</span></label><select id="a-range" data-f="range" required></select><input type="text" class="other" id="a-range-o" placeholder="Type the range name" hidden></div>
     <div><label for="a-section">Section <span class="req">*</span></label><select id="a-section" data-f="section" required></select><input type="text" class="other" id="a-section-o" placeholder="Type the section name" hidden></div>
     <div><label for="a-beat">Beat <span class="req">*</span></label><select id="a-beat" data-f="beat" required></select><input type="text" class="other" id="a-beat-o" placeholder="Type the beat name" hidden></div>
-    <div style="grid-column:1/-1"><label for="a-cond">Condition <span class="req">*</span></label><select id="a-cond" required><option value="">Select condition</option><option>Good</option><option>Under Repair</option></select></div>
+    <div style="grid-column:1/-1"><label for="a-cond">Condition <span class="req">*</span></label><select id="a-cond" required><option value="">Select condition</option><option>Good</option><option>Under Repair</option></select>
+     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn" type="button" id="a-condAi" hidden>Check condition from photo</button><span class="sub" id="a-condMsg">Add a photo and the condition will be suggested from it.</span></div></div>
    </div>
    <label>Photo of the structure</label>
    <div class="phbox">
@@ -932,7 +933,7 @@ function gpsNow(auto){if(!navigator.geolocation){$('a-gpsmsg').textContent='Loca
   navigator.geolocation.getCurrentPosition(p=>setLoc(p.coords.latitude,p.coords.longitude,`Location from this device (accuracy about ${Math.round(p.coords.accuracy)} m).`),
    err=>{$('a-gpsmsg').textContent='Could not get location: '+(err.code===1?'location permission was denied. Allow location for this site in the browser settings, or type it in.':err.message);},{enableHighAccuracy:true,timeout:20000,maximumAge:auto?30000:0});}
 async function takeFile(e){const f=e.target.files[0];const fromCam=e.target.id==='a-cam';e.target.value='';if(!f)return;
-  try{const g=await exifGPS(f);addPhoto=await shrink(f);$('a-img').src=addPhoto;$('a-prev').classList.add('on');
+  try{const g=await exifGPS(f);addPhoto=await shrink(f);$('a-img').src=addPhoto;$('a-prev').classList.add('on');suggestCond();
     if(g)setLoc(g[0],g[1],'Location read from the photo.');
     else if(fromCam)gpsNow(true);
     else{$('a-gpsmsg').textContent='Reading the latitude and longitude printed on the photo…';
@@ -958,10 +959,28 @@ $('camFlip').addEventListener('click',async()=>{camFacing=camFacing==='environme
 $('camShot').addEventListener('click',()=>{const v=$('camV');if(!v.videoWidth){$('camMsg').textContent='Camera is still starting…';return;}
   const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
   c.getContext('2d').drawImage(v,0,0,c.width,c.height);addPhoto=c.toDataURL('image/jpeg',0.85);camStop();
-  $('a-img').src=addPhoto;$('a-prev').classList.add('on');gpsNow(true);});
+  $('a-img').src=addPhoto;$('a-prev').classList.add('on');suggestCond();gpsNow(true);});
 addEventListener('hashchange',()=>{if(location.hash!=='#add-record')camStop();});
-$('a-rmph').addEventListener('click',()=>{addPhoto=null;$('a-img').removeAttribute('src');$('a-prev').classList.remove('on');});
+$('a-rmph').addEventListener('click',()=>{addPhoto=null;condSeq++;$('a-condAi').hidden=true;$('a-condMsg').textContent='Add a photo and the condition will be suggested from it.';if(condAuto){$('a-cond').value='';condAuto=false;}$('a-img').removeAttribute('src');$('a-prev').classList.remove('on');});
 $('a-gps').addEventListener('click',()=>gpsNow(false));
+/* suggest Good / Under Repair from the photo (Gemini, through the Apps Script) */
+let condSeq=0,condAuto=false;
+$('a-cond').addEventListener('change',()=>{condAuto=false;});
+async function suggestCond(){if(!addPhoto)return;const seq=++condSeq,m=$('a-condMsg'),b=$('a-condAi');b.hidden=false;
+  if(!CONFIG.appsScriptUrl){m.textContent='Condition check is not set up (Apps Script link missing).';return;}
+  const code=$('a-code').value;if(!code){m.innerHTML='Type the <b>Entry code</b> (near the bottom of the form), then tap “Check condition from photo”.';return;}
+  m.textContent='Checking the structure condition in the photo…';b.disabled=true;
+  try{const r=await fetch(CONFIG.appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'condition',code,photo:addPhoto,structure:aVal('structure')})});
+    const j=await r.json();if(seq!==condSeq)return;
+    if(!j.ok){m.innerHTML=/action|ID_No|Missing/i.test(j.error||'')?'The Apps Script needs updating to check condition from photos (administrator).':`Could not check: ${esc(j.error||'no answer')}`;return;}
+    const pct=j.confidence?` (${Math.round(j.confidence)}% sure)`:'';
+    if(j.condition==='Good'||j.condition==='Under Repair'){
+      if(!$('a-cond').value||condAuto){$('a-cond').value=j.condition;condAuto=true;}
+      m.innerHTML=`<b style="color:${COND_COL[j.condition]}">Suggested from photo: ${esc(j.condition)}</b>${pct}. ${esc(j.reason||'')} <span class="sub">Check it and change it if it is wrong.</span>`;}
+    else m.innerHTML=`<b>Could not tell from the photo.</b> ${esc(j.reason||'')} Please choose the condition yourself.`;
+  }catch(err){if(seq===condSeq)m.textContent='Could not check the condition: '+(err.message==='Failed to fetch'?'no connection to the Google Sheet service.':err.message);}
+  finally{if(seq===condSeq)b.disabled=false;}}
+$('a-condAi').addEventListener('click',suggestCond);
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
   noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-place').hidden=true;placeSeq++;$('a-rmph').click();}
