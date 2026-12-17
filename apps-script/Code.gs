@@ -7,7 +7,7 @@
  * in the same project (e.g. an AppSheet photo-URL script) without clashing.
  *
  * What it does when the website sends a new record:
- *  - suggests Good / Under Repair from a photo (Google Gemini)
+ *  - suggests Good / Under Repair / Natural from a photo (Google Gemini)
  *  - deletes a record when asked (the row is kept in the "deleted_records" tab)
  *  - checks the entry code (Script property ENTRY_CODE, if set)
  *  - gives the record the next ID_No
@@ -171,8 +171,9 @@ function wgCondition(d) {
     (d.structure ? 'The staff say this structure is a "' + d.structure + '". ' : '') +
     'Decide its physical condition. "Good" = intact and usable (no visible breakage; dry or seasonal vegetation is fine). ' +
     '"Under Repair" = clearly damaged or not usable: cracked or broken walls, lining or apron; breached or eroded bund; collapsed sides; heavily silted or filled up; leaking; broken pipes, trough, pump or solar panels. ' +
+    '"Natural" = a natural water source (stream pool, natural pond, spring, rock pool or lake) rather than a man-made structure. ' +
     'If the structure is not visible or you cannot judge, answer "Unclear". ' +
-    'Reply with JSON only: {"condition":"Good"|"Under Repair"|"Unclear","confidence":0-100,"reason":"one short sentence of what you see"}';
+    'Reply with JSON only: {"condition":"Good"|"Under Repair"|"Natural"|"Unclear","confidence":0-100,"reason":"one short sentence of what you see"}';
   const body = { contents: [{ role: 'user', parts: [{ inline_data: { mime_type: m[1], data: m[2] } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } };
   let last = '';
   for (const model of WG_GEMINI_MODELS) {
@@ -185,7 +186,7 @@ function wgCondition(d) {
     try { out = JSON.parse(txt).candidates[0].content.parts.map(p => p.text || '').join(''); } catch (e) {}
     const j = (() => { try { return JSON.parse(out); } catch (e) { const s = out.match(/\{[\s\S]*\}/); try { return s ? JSON.parse(s[0]) : null; } catch (e2) { return null; } } })();
     if (!j) return wgOut({ ok: false, error: 'Gemini gave no readable answer.' });
-    const c = /repair|damag/i.test(j.condition) ? 'Under Repair' : /good/i.test(j.condition) ? 'Good' : 'Unclear';
+    const c = /repair|damag/i.test(j.condition) ? 'Under Repair' : /natur/i.test(j.condition) ? 'Natural' : /good/i.test(j.condition) ? 'Good' : 'Unclear';
     return wgOut({ ok: true, condition: c, confidence: Number(j.confidence) || 0, reason: String(j.reason || '').slice(0, 300), model: model });
   }
   return wgOut({ ok: false, error: 'No Gemini model available (' + last + '). Update WG_GEMINI_MODELS in the Apps Script.' });

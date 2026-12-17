@@ -385,7 +385,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
     <div><label for="a-range">Range <span class="req">*</span></label><select id="a-range" data-f="range" required></select><input type="text" class="other" id="a-range-o" placeholder="Type the range name" hidden></div>
     <div><label for="a-section">Section <span class="req">*</span></label><select id="a-section" data-f="section" required></select><input type="text" class="other" id="a-section-o" placeholder="Type the section name" hidden></div>
     <div><label for="a-beat">Beat <span class="req">*</span></label><select id="a-beat" data-f="beat" required></select><input type="text" class="other" id="a-beat-o" placeholder="Type the beat name" hidden></div>
-    <div style="grid-column:1/-1"><label for="a-cond">Condition <span class="req">*</span></label><select id="a-cond" required><option value="">Select condition</option><option>Good</option><option>Under Repair</option></select>
+    <div style="grid-column:1/-1"><label for="a-cond">Condition <span class="req">*</span></label><select id="a-cond" required><option value="">Select condition</option><option>Good</option><option>Under Repair</option><option>Natural</option></select>
      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn" type="button" id="a-condAi" hidden>Check condition from photo</button><span class="sub" id="a-condMsg">Add a photo and the condition will be suggested from it.</span></div></div>
    </div>
    <label>Photo of the structure</label>
@@ -502,8 +502,8 @@ const norm = s => String(s ?? '').trim().replace(/\s+/g,' ').replace(/[.]+$/,'')
 const hkey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
 const DISTRICT_OF=Object.fromEntries(Object.entries(CONFIG.districts||{}).map(([d,v])=>[norm(d),v]));
 const districtOf=div=>DISTRICT_OF[norm(div)]||'';
-const COND_ORDER=['Good','Under Repair','Not entered'],COND_COL={'Good':'#16a34a','Under Repair':'#dc2626','Not entered':'#9ca3af'};
-const condNorm=v=>{const n=String(v||'').toLowerCase().replace(/[^a-z]/g,'');if(!n)return 'Not entered';if(n==='good')return 'Good';if(n.includes('repair'))return 'Under Repair';return String(v).trim();};
+const COND_ORDER=['Good','Natural','Under Repair','Not entered'],COND_COL={'Good':'#16a34a','Natural':'#0284c7','Under Repair':'#dc2626','Not entered':'#9ca3af'};
+const condNorm=v=>{const n=String(v||'').toLowerCase().replace(/[^a-z]/g,'');if(!n)return 'Not entered';if(n==='good')return 'Good';if(n.includes('repair'))return 'Under Repair';if(n.startsWith('natur'))return 'Natural';return String(v).trim();};
 const isRepair=r=>r.condition==='Under Repair';
 const fmtN = n => n.toLocaleString('en-IN');
 /* photos: Drive files shared "anyone with the link"; the thumbnail address loads as an image, the sheet's uc?export=view link does not */
@@ -635,7 +635,7 @@ function renderDash(){
   <div class="card w3"><h3>Water structures</h3><div class="big">${fmtN(view.length)}</div><div class="sub">matching records · each row is one structure</div></div>
   <div class="card w3"><h3>Structure types</h3><div class="kv">${typeOrder.filter(n=>c[n]).map(n=>`<span>${esc(lab('structure',n))}</span><b>${c[n]}</b>`).join('')}</div></div>
   <div class="card w3"><h3>Spread across the reserve</h3><div class="kv"><span>Districts</span><b>${d('district')}</b><span>Divisions</span><b>${d('division')}</b><span>Ranges</span><b>${d('range')}</b><span>Sections</span><b>${d('section')}</b><span>Beats</span><b>${d('beat')}</b><span>Compartments</span><b>${d('compt')}</b></div></div>
-  <div class="card w3"><h3>Record completeness</h3><div class="kv"><span>Good condition</span><b>${view.filter(r=>r.condition==='Good').length}</b><span>Under repair</span><b>${view.filter(isRepair).length}</b><span>Condition not entered</span><b>${view.filter(r=>r.condition==='Not entered').length}</b><span>With photo link</span><b>${ph}</b><span>With map location</span><b>${geo}</b><span>Scheme entered</span><b>${sch}</b><span>Photo dates</span><b></b></div><div class="sub">${f(dated[0])} – ${f(dated.at(-1))}</div></div>
+  <div class="card w3"><h3>Record completeness</h3><div class="kv"><span>Good condition</span><b>${view.filter(r=>r.condition==='Good').length}</b><span>Natural</span><b>${view.filter(r=>r.condition==='Natural').length}</b><span>Under repair</span><b>${view.filter(isRepair).length}</b><span>Condition not entered</span><b>${view.filter(r=>r.condition==='Not entered').length}</b><span>With photo link</span><b>${ph}</b><span>With map location</span><b>${geo}</b><span>Scheme entered</span><b>${sch}</b><span>Photo dates</span><b></b></div><div class="sub">${f(dated[0])} – ${f(dated.at(-1))}</div></div>
   <div class="card w8"><h3>Structures by range <small>· coloured by structure type</small></h3>${hbars('range',view)}</div>
   <div class="card w4"><h3>Core / buffer</h3>${donut('zone')}</div>
   <div class="card"><h3>Structures by year <small>· sheet “Year” column</small></h3>${columns(byYear(view))}</div>
@@ -964,7 +964,7 @@ $('camShot').addEventListener('click',()=>{const v=$('camV');if(!v.videoWidth){$
 addEventListener('hashchange',()=>{if(location.hash!=='#add-record')camStop();});
 $('a-rmph').addEventListener('click',()=>{addPhoto=null;condSeq++;$('a-condAi').hidden=true;$('a-condMsg').textContent='Add a photo and the condition will be suggested from it.';if(condAuto){$('a-cond').value='';condAuto=false;}$('a-img').removeAttribute('src');$('a-prev').classList.remove('on');});
 $('a-gps').addEventListener('click',()=>gpsNow(false));
-/* suggest Good / Under Repair from the photo (Gemini, through the Apps Script) */
+/* suggest Good / Under Repair / Natural from the photo (Gemini, through the Apps Script) */
 let condSeq=0,condAuto=false;
 $('a-cond').addEventListener('change',()=>{condAuto=false;});
 async function suggestCond(){if(!addPhoto)return;const seq=++condSeq,m=$('a-condMsg'),b=$('a-condAi');b.hidden=false;
@@ -975,7 +975,7 @@ async function suggestCond(){if(!addPhoto)return;const seq=++condSeq,m=$('a-cond
     const j=await r.json();if(seq!==condSeq)return;
     if(!j.ok){m.innerHTML=/action|ID_No|Missing/i.test(j.error||'')?'The Apps Script needs updating to check condition from photos (administrator).':`Could not check: ${esc(j.error||'no answer')}`;return;}
     const pct=j.confidence?` (${Math.round(j.confidence)}% sure)`:'';
-    if(j.condition==='Good'||j.condition==='Under Repair'){
+    if(['Good','Under Repair','Natural'].includes(j.condition)){
       if(!$('a-cond').value||condAuto){$('a-cond').value=j.condition;condAuto=true;}
       m.innerHTML=`<b style="color:${COND_COL[j.condition]}">Suggested from photo: ${esc(j.condition)}</b>${pct}. ${esc(j.reason||'')} <span class="sub">Check it and change it if it is wrong.</span>`;}
     else m.innerHTML=`<b>Could not tell from the photo.</b> ${esc(j.reason||'')} Please choose the condition yourself.`;
