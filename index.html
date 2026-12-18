@@ -187,6 +187,7 @@ body.adding .fbar,body.adding .status{display:none}
 #camMsg{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-size:14px;text-align:center;text-shadow:0 1px 3px #000}
 #dup{position:fixed;inset:0;background:rgba(10,20,14,.55);display:none;align-items:center;justify-content:center;z-index:1900;padding:14px}
 #dup.open{display:flex}
+.secret{-webkit-text-security:disc;text-security:disc}
 .btn.del{color:#b91c1c;border-color:#e5a3a3}.btn.del:hover{background:#fdecec;border-color:#b91c1c}.btn.delx{background:#b91c1c;color:#fff;border-color:#b91c1c}.btn.delx:disabled{opacity:.45;cursor:not-allowed}
 td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
 #del{position:fixed;inset:0;background:rgba(10,20,14,.55);display:none;align-items:center;justify-content:center;z-index:2100;padding:14px}#del.open{display:flex}
@@ -279,7 +280,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
   <button class="btn" id="ftoggle" type="button" aria-expanded="true" aria-controls="fgrid">Hide filters</button>
  </div>
  <div class="fgrid" id="fgrid">
-  <div><label for="q">Search ID / location</label><input type="search" id="q" placeholder="e.g. 1012" autocomplete="off"></div>
+  <div><label for="q">Search ID / location</label><input type="search" id="q" name="wg-find-record" placeholder="e.g. 1012" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></div>
   <div style="display:contents" id="fsel"></div>
  </div>
 </div></section>
@@ -416,7 +417,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
      <div><label for="a-grid">Grid ID</label><input type="text" id="a-grid" name="wg-grid-no" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-lpignore="true" placeholder="Set automatically"><div class="hint">Filled automatically from the location (2×2 km grid). Only needed if the point is outside all grid boxes.</div></div>
     </div>
    </details>
-   <label for="a-code">Entry code</label><input type="password" id="a-code" autocomplete="off"><div class="hint">The code set by the administrator for adding records. Remembered on this device.</div>
+   <label for="a-code">Entry code</label><input type="text" class="secret" id="a-code" name="wg-entry-code" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other"><div class="hint">The code set by the administrator for adding records. Remembered on this device.</div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><button class="btn pri" type="submit" id="a-save">Save record</button><button class="btn" type="button" id="a-clear">Clear form</button></div>
    <div class="fmsg" id="a-msg" hidden role="status"></div>
   </form>
@@ -440,7 +441,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
   <p style="margin:8px 0"><b>Second confirmation.</b> The record will be removed from the Google Sheet and from this website. (A copy is kept in the sheet's <b>deleted_records</b> tab.)</p>
   <label for="delId">Type the record ID <b id="delIdShow"></b> to confirm</label><input type="text" id="delId" inputmode="numeric" autocomplete="off">
   <label id="delPhW" style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:10px 0 0"><input type="checkbox" id="delPh" checked style="width:20px;height:20px;min-height:0;margin-top:2px"><span><b>Also delete this record's photo from Google Drive</b> (saves Drive storage; it goes to the Drive trash for 30 days). Untick to keep the photo.</span></label>
-  <label for="delCode">Entry code</label><input type="password" id="delCode" autocomplete="off">
+  <label for="delCode">Entry code</label><input type="text" class="secret" id="delCode" name="wg-entry-code-2" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other">
  </div>
  <div class="fmsg" id="delMsg" hidden role="status"></div>
  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" type="button" id="delCancel">Cancel – keep it</button><button class="btn delx" type="button" id="delGo">Yes, delete this record</button></div>
@@ -1357,6 +1358,9 @@ function toggleF(open){$('fgrid').classList.toggle('closed',!open);$('ftoggle').
 $('ftoggle').addEventListener('click',()=>toggleF($('fgrid').classList.contains('closed')));
 if(matchMedia('(max-width:640px)').matches)toggleF(false);
 $('fsel').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;if(e.target.value)sel[k]=e.target.value;else delete sel[k];page=1;fitPending=true;render();});
+let qTyped=false;$('q').addEventListener('keydown',()=>{qTyped=true;});$('q').addEventListener('paste',()=>{qTyped=true;});
+[300,1200,3000].forEach(t=>setTimeout(()=>{if(!qTyped&&$('q').value&&!q){$('q').value='';}},t));
+addEventListener('pageshow',()=>{if(!qTyped&&!q)$('q').value='';});
 let qt;$('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{q=e.target.value.trim().toLowerCase();page=1;fitPending=true;render();},250);});
 $('reset').addEventListener('click',()=>{sel={};q='';geoSel=null;gridSel='';$('q').value='';page=1;fitPending=true;render();});
 $('chips').addEventListener('click',e=>{const k=e.target.dataset.clear;if(!k)return;if(k==='q'){q='';$('q').value='';}else if(k==='geo')geoSel=null;else if(k==='grid')gridSel='';else delete sel[k];page=1;fitPending=true;render();});
