@@ -8,6 +8,7 @@
  *
  * What it does when the website sends a new record:
  *  - suggests Good / Under Repair / Natural from a photo (Google Gemini)
+ *  - edits a record (old values kept in the "edit_history" tab)
  *  - deletes a record when asked (the row is kept in the "deleted_records" tab)
  *  - checks the entry code (Script property ENTRY_CODE, if set)
  *  - gives the record the next ID_No
@@ -30,6 +31,7 @@ function doPost(e) {
     if (code && String(d.code || '') !== code) return wgOut({ ok: false, error: 'The entry code is not correct.' });
 
     if (d.action === 'delete') return wgDelete(d);
+    if (d.action === 'update') return wgUpdate(d);
     if (d.action === 'condition') return wgCondition(d);
 
     const required = { structure: 'Structure', division: 'Division', range: 'Range', section: 'Section', beat: 'Beat', condition: 'Condition' };
@@ -126,6 +128,63 @@ function doPost(e) {
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
+}
+
+/* Edit a record: changes the given row in place. The old values are copied to the "edit_history" tab first. */
+function wgUpdate(d) {
+  const id = String(d.id || '').trim();
+  if (!/^\d+$/.test(id)) return wgOut({ ok: false, error: 'No record ID given.' });
+  const required = { structure: 'Structure', division: 'Division', range: 'Range', section: 'Section', beat: 'Beat', condition: 'Condition' };
+  const missing = Object.keys(required).filter(k => !String(d[k] || '').trim()).map(k => required[k]);
+  if (missing.length) return wgOut({ ok: false, error: 'Missing: ' + missing.join(', ') });
+  const lat = Number(d.lat), lng = Number(d.lng);
+  if (!(lat > 6 && lat < 37 && lng > 68 && lng < 98)) return wgOut({ ok: false, error: 'Latitude and longitude are required (decimal numbers, e.g. 16.44747 and 79.16115).' });
+  const ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(WG_SHEET_NAME);
+  if (!sh) return wgOut({ ok: false, error: 'Tab "' + WG_SHEET_NAME + '" not found in the sheet.' });
+  const lastCol = sh.getLastColumn(), lastRow = sh.getLastRow();
+  const head = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  const key = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const col = {}; head.forEach((h, i) => { col[key(h)] = i; });
+  if (!('idno' in col) || lastRow < 2) return wgOut({ ok: false, error: 'Record ' + id + ' was not found.' });
+  const rows = [];
+  sh.getRange(2, col.idno + 1, lastRow - 1, 1).getValues().forEach((r, i) => { if (String(r[0]).trim() === id) rows.push(i + 2); });
+  if (!rows.length) return wgOut({ ok: false, error: 'Record ' + id + ' was not found (it may have been deleted).' });
+  if (rows.length > 1) return wgOut({ ok: false, error: 'More than one row has ID ' + id + '. Edit it in the sheet directly.' });
+  const r = rows[0];
+  const old = sh.getRange(r, 1, 1, lastCol).getValues()[0];
+  const row = old.slice();
+  const set = (k, v) => { if (k in col && v !== undefined && v !== null) row[col[k]] = String(v).trim(); };
+  const setNum = (k, v) => { if (!(k in col) || v === undefined || v === null) return; const t = String(v).trim(); row[col[k]] = t !== '' && !isNaN(Number(t)) ? Number(t) : t; };
+  set('division', d.division); set('range', d.range); set('section', d.section); set('beat', d.beat);
+  setNum('compn0', d.compt); set('location', d.location); set('scheme', d.scheme); setNum('year', d.year);
+  set('structure', d.structure); setNum('latitude', d.lat); setNum('longitude', d.lng); set('corebuffer', d.zone);
+  if ('condition' in col) set('condition', d.condition); else set('remarks', d.condition);
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(d.date || '') && 'picturetakendate' in col) {
+    const dm = d.date.split('/').map(Number);
+    row[col.picturetakendate] = (Date.UTC(dm[2], dm[1] - 1, dm[0]) - Date.UTC(1899, 11, 30)) / 86400000;
+  }
+  let gridId = '';
+  try { gridId = wgGridAt(d.lat, d.lng); } catch (e) {}
+  setNum('gridid', gridId !== '' ? gridId : (d.grid || ''));
+  // New photo (optional): saved as a new file; the old file is left in Drive
+  let photoUrl = '', photoFile = '', photoError = '';
+  if (d.photo && String(d.photo).indexOf('base64,') > 0) {
+    try {
+      const now = new Date();
+      const name = id + '.Photo.' + Utilities.formatDate(now, WG_TIME_ZONE, 'HHmmss') + '.jpg';
+      const blob = Utilities.newBlob(Utilities.base64Decode(String(d.photo).split('base64,')[1]), 'image/jpeg', name);
+      const file = DriveApp.getFolderById(WG_PHOTO_FOLDER_ID).createFile(blob);
+      try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+      photoUrl = 'https://drive.google.com/uc?export=view&id=' + file.getId();
+      photoFile = 'artificial_Images/' + name;
+      set('photo', photoFile); set('photourl', photoUrl);
+    } catch (e) { photoError = String(e && e.message || e); }
+  }
+  let hist = ss.getSheetByName('edit_history');
+  if (!hist) { hist = ss.insertSheet('edit_history'); hist.getRange(1, 1, 1, lastCol + 1).setValues([head.concat(['Edited on (old values)'])]); hist.setFrozenRows(1); }
+  hist.appendRow(old.concat([Utilities.formatDate(new Date(), WG_TIME_ZONE, 'dd/MM/yyyy HH:mm:ss')]));
+  sh.getRange(r, 1, 1, lastCol).setValues([row]);
+  return wgOut({ ok: true, id: Number(id), updated: true, grid: row[col.gridid], photoUrl: photoUrl, photoFile: photoFile, photoError: photoError });
 }
 
 /* Delete a record: the row is moved to the "deleted_records" tab (with the date and time of deletion), then removed from the main tab. */

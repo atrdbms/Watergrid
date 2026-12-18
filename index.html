@@ -374,8 +374,9 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
 
  <section class="view" id="v-add-record" aria-label="Add a new record">
   <form class="form" id="addForm" novalidate>
-   <h2>Add a new record</h2>
-   <p class="sub" style="margin:0">Saved as a new row in the Google Sheet (tab “artificial”). Fields marked <span style="color:var(--warn)">*</span> are required.</p>
+   <h2 id="a-h">Add a new record</h2>
+   <div class="fmsg info" id="a-editbar" hidden><b id="a-edittxt"></b> Change what you need and press <b>Save changes</b>. The photo stays the same unless you take or upload a new one. <button class="btn" type="button" id="a-editX" style="margin-left:8px">Cancel edit</button></div>
+   <p class="sub" style="margin:0" id="a-sub">Saved as a new row in the Google Sheet (tab “artificial”). Fields marked <span style="color:var(--warn)">*</span> are required.</p>
    <div class="fmsg info" id="addSetup" hidden></div>
    <p class="hint" id="a-master"></p>
    <div class="two">
@@ -452,7 +453,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
 <div class="cbar"><button class="btn" type="button" id="camCancel">Cancel</button><button class="shoot" type="button" id="camShot" aria-label="Take photo"></button><button class="btn" type="button" id="camFlip">Switch camera</button></div><div id="camMsg"></div></div>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer"><div class="top"><b id="lbT"></b><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="lbOpen" target="_blank" rel="noopener">Open in Drive</a><button class="btn" id="lbRec" type="button">Full record</button><button class="btn" id="lbMap" type="button">Show on map</button><a class="btn" id="lbEarth" target="_blank" rel="noopener">Google Earth</a><button class="btn" id="lbClose" type="button">Close</button></div></div>
 <div class="mid" id="lbImg"></div><div class="bot"><button class="btn" id="lbPrev" type="button">← Previous</button><span id="lbCap"></span><button class="btn" id="lbNext" type="button">Next →</button></div></div>
-<div id="detail" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="p"><div class="ph"><h2 id="dTitle">Record</h2><button class="btn" id="dClose" type="button">Close</button></div><dl id="dBody"></dl><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="dMap" type="button">Show on map</button><a class="btn" id="dEarth" target="_blank" rel="noopener">Open in Google Earth</a><button class="btn del" id="dDel" type="button">Delete record</button></div></div></div>
+<div id="detail" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="p"><div class="ph"><h2 id="dTitle">Record</h2><button class="btn" id="dClose" type="button">Close</button></div><dl id="dBody"></dl><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="dMap" type="button">Show on map</button><a class="btn" id="dEarth" target="_blank" rel="noopener">Open in Google Earth</a><button class="btn" id="dEdit" type="button">Edit record</button><button class="btn del" id="dDel" type="button">Delete record</button></div></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -924,7 +925,7 @@ $('dup').addEventListener('click',e=>{if(e.target.id==='dup')closeDup(false);});
 async function checkDup(fromAuto){
   const lat=$('a-lat').value.trim(),lng=$('a-lng').value.trim();if(!lat||!lng)return true;
   const key=(+lat).toFixed(6)+','+(+lng).toFixed(6);if(dupAck===key)return true;
-  const list=nearRecs(lat,lng);if(!list.length){dupAck=key;return true;}
+  const list=nearRecs(lat,lng).filter(x=>!editRec||x.id!==editRec.id);if(!list.length){dupAck=key;return true;}
   const ok=await showDup(list,lat,lng);
   if(ok){dupAck=key;$('a-gpsmsg').textContent=`Location confirmed as a different structure (${list.length} record${list.length>1?'s':''} nearby).`;return true;}
   $('a-gpsmsg').textContent='Not added: a record already exists at this location. Change the location or clear the form.';return false;}
@@ -983,6 +984,30 @@ async function suggestCond(){if(!addPhoto)return;const seq=++condSeq,m=$('a-cond
   finally{if(seq===condSeq)b.disabled=false;}}
 $('a-condAi').addEventListener('click',suggestCond);
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
+/* ---------- edit a record (uses the Add record form) ---------- */
+let editRec=null;
+function setEditUI(on){$('a-editbar').hidden=!on;$('a-h').textContent=on?`Edit record ${editRec.id}`:'Add a new record';
+  $('a-sub').hidden=on;$('a-save').textContent=on?'Save changes':'Save record';$('a-clear').hidden=on;}
+function pickSel(f,val){const s=$('a-'+f),n=norm(val);if(!n){s.value='';return;}
+  const o=[...s.options].find(o=>o.value===n)||[...s.options].find(o=>o.value&&o.value!==OTHER&&ck(o.dataset.raw||o.textContent)===ck(val));
+  if(o){s.value=o.value;$('a-'+f+'-o').hidden=true;}else if([...s.options].some(o=>o.value===OTHER)){s.value=OTHER;$('a-'+f+'-o').value=val;$('a-'+f+'-o').hidden=false;}}
+function startEdit(id){const r=ALL.find(x=>x.id===id);if(!r)return;
+  $('detail').classList.remove('open');if(location.hash!=='#add-record')location.hash='add-record';
+  setTimeout(()=>{renderAdd();if(!addInit){msgA('err','The form is still loading. Try Edit again in a moment.');return;}
+    clearAdd(false);$('a-msg').hidden=true;editRec=r;
+    pickSel('structure',r.structure);pickSel('division',r.division);cascade('division');pickSel('range',r.range);cascade('range');pickSel('section',r.section);cascade('section');pickSel('beat',r.beat);cascade('beat');
+    $('a-cond').value=['Good','Under Repair','Natural'].includes(r.condition)?r.condition:'';condAuto=false;
+    $('a-lat').value=r.lat||'';$('a-lng').value=r.lng||'';dupAck=r._geo?(+r.lat).toFixed(6)+','+(+r.lng).toFixed(6):'';
+    $('a-compt').value=r.compt||'';$('a-year').value=r.year||'';$('a-scheme').value=r.scheme||'';$('a-location').value=r.location||'';$('a-grid').value=/^\d+$/.test(r.grid||'')?r.grid:'';
+    const z=[...$('a-zone').options].find(o=>norm(o.textContent)===norm(r.zone));$('a-zone').value=z?z.value:'';
+    $('a-date').value=r._d?`${r._d.y}-${String(r._d.m).padStart(2,'0')}-${String(r._d.d).padStart(2,'0')}`:'';
+    if(pid(r)){$('a-img').src=thumb(pid(r),800);$('a-prev').classList.add('on');$('a-condAi').hidden=true;$('a-condMsg').textContent='Current photo shown. Take or upload a new photo to replace it.';}
+    $('a-gpsmsg').textContent='';$('a-edittxt').textContent=`Editing record ${r.id} · ${r.structure}.`;setEditUI(true);
+    document.querySelector('details:has(#a-compt)')?.setAttribute('open','');$('addForm').scrollIntoView({block:'start'});},50);}
+function endEdit(){if(!editRec)return;editRec=null;setEditUI(false);}
+$('a-editX').addEventListener('click',()=>{endEdit();clearAdd(false);$('a-msg').hidden=true;});
+addEventListener('hashchange',()=>{if(location.hash!=='#add-record'&&editRec){endEdit();clearAdd(false);}});
+$('dEdit').addEventListener('click',()=>{if(curDetail)startEdit(curDetail.id);});
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
   noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-place').hidden=true;placeSeq++;$('a-rmph').click();}
 $('a-clear').addEventListener('click',()=>{clearAdd(false);$('a-msg').hidden=true;});
@@ -996,6 +1021,24 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
   if(!(await checkDup(false))){msgA('err','<b>Not saved.</b> A record already exists within ±0.00200 of this latitude and longitude.');return;}
   const d=$('a-date').value||todayISO();const [Y,M,D]=d.split('-');
   Object.assign(rec,{date:`${D}/${M}/${Y}`,compt:$('a-compt').value.trim(),year:$('a-year').value.trim(),zone:$('a-zone').value,scheme:$('a-scheme').value.trim(),location:$('a-location').value.trim(),grid:(/^\d+$/.test($('a-grid').value.trim())?$('a-grid').value.trim():''),lat,lng,condition:$('a-cond').value});
+  if(editRec){const er=editRec;
+    if(!CONFIG.appsScriptUrl){msgA('err','Saving is not set up: the Apps Script link is missing.');return;}
+    const code=$('a-code').value;try{localStorage.setItem('atr-wg-code',code);}catch(e){}
+    if(!$('a-date').value)rec.date='';
+    addBusy=true;$('a-save').disabled=true;$('a-save').textContent='Saving…';msgA('info',addPhoto?'Uploading the new photo and saving the changes…':'Saving the changes…');
+    try{const r=await fetch(CONFIG.appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...rec,action:'update',id:er.id,code,photo:addPhoto})});
+      const j=await r.json();if(!j.ok)throw new Error(j.error||'The sheet did not accept the changes');
+      if(!j.updated)throw new Error('The Apps Script is an older version that cannot edit records. The administrator needs to update it and deploy a new version.');
+      for(const k of ['structure','division','range','section','beat','condition','compt','year','zone','scheme','location','lat','lng'])er[k]=rec[k]??'';
+      if(j.grid!==undefined&&j.grid!=='')er.grid=String(j.grid);if(j.photoUrl){er.photoUrl=j.photoUrl;er.photo=j.photoFile||'';}
+      if(rec.date){const [D,M,Y]=rec.date.split('/');er.date=rec.date;er._d={d:+D,m:+M,y:+Y};er.month=MONTHS[+M-1];er.year=er.year||'';er._t=+Y*10000+ +M*100+ +D;}
+      er.district=districtOf(er.division);er._geo=+er.lat>6&&+er.lat<37&&+er.lng>68&&+er.lng<98?[+er.lat,+er.lng]:null;
+      for(const k of ['structure','division','range','section','beat','zone','scheme'])if(er[k]){const n=norm(er[k]);(labels[k]||={})[n]??=er[k];}
+      endEdit();clearAdd(false);render();
+      msgA(j.photoError?'err':'ok',`<b>Record ${esc(er.id)} updated</b> in the Google Sheet${j.photoUrl?' with the new photo':''}. The old values are kept in the sheet's edit_history tab.${j.photoError?` <b>The new photo was not saved</b> (${esc(j.photoError)}).`:''} <a href="#" data-rec="${esc(er.id)}">View record</a>`);
+    }catch(err){msgA('err',`<b>Not saved.</b> ${esc(err.message==='Failed to fetch'?'Could not reach the save service (check the internet connection).':err.message)}`);}
+    finally{addBusy=false;$('a-save').disabled=false;$('a-save').textContent=editRec?'Save changes':'Save record';}
+    return;}
   if(!CONFIG.appsScriptUrl){msgA('err','Saving is not set up yet: the Apps Script link (appsScriptUrl) is missing in the page settings. Nothing was saved.');return;}
   const code=$('a-code').value;try{localStorage.setItem('atr-wg-code',code);}catch(e){}
   addBusy=true;$('a-save').disabled=true;$('a-save').textContent='Saving…';msgA('info',addPhoto?'Uploading photo and saving the record…':'Saving the record…');
@@ -1018,7 +1061,7 @@ function renderTable(){
   if(!view.length){$('tbl').innerHTML=`<div class="state"><strong>No records match these filters</strong>Remove a filter or press Reset filters.</div>`;$('pager').hidden=true;return;}
   const pages=Math.max(1,Math.ceil(view.length/size));page=Math.min(page,pages);const rows=view.slice((page-1)*size,page*size);
   $('tbl').innerHTML=`<div class="scroll"><table class="stack"><thead><tr>${TABLE.map(([k,l,n])=>`<th class="${n||''}" aria-sort="${sort.k===k?(sort.dir>0?'ascending':'descending'):'none'}"><button type="button" data-sort="${k}">${esc(l)}<span aria-hidden="true">${sort.k===k?(sort.dir>0?'▲':'▼'):'↕'}</span></button></th>`).join('')}<th>Action</th></tr></thead><tbody>${
-    rows.map(r=>`<tr tabindex="0" data-id="${esc(r.id)}">${TABLE.map(([k,l,n])=>`<td class="${n||''}" data-l="${esc(l)}">${k==='zone'&&r[k]?`<span class="tag">${esc(r[k])}</span>`:k==='condition'?`<span class="tag" style="background:${COND_COL[r[k]]||'#e5e7eb'};color:${r[k]==='Not entered'?'#1f2937':'#fff'}">${esc(r[k])}</span>`:esc(r[k])}</td>`).join('')}<td data-l="Action"><button class="btn del" type="button" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+    rows.map(r=>`<tr tabindex="0" data-id="${esc(r.id)}">${TABLE.map(([k,l,n])=>`<td class="${n||''}" data-l="${esc(l)}">${k==='zone'&&r[k]?`<span class="tag">${esc(r[k])}</span>`:k==='condition'?`<span class="tag" style="background:${COND_COL[r[k]]||'#e5e7eb'};color:${r[k]==='Not entered'?'#1f2937':'#fff'}">${esc(r[k])}</span>`:esc(r[k])}</td>`).join('')}<td data-l="Action"><div style="display:flex;gap:6px"><button class="btn" type="button" data-edit="${esc(r.id)}" style="min-height:34px;padding:0 10px;font-size:14px">Edit</button><button class="btn del" type="button" data-del="${esc(r.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div>`;
   const p=$('pager');p.hidden=false;
   p.innerHTML=`<div class="g"><label for="psize" style="margin:0">Rows per page</label><select id="psize">${[25,50,100,200].map(s=>`<option${s==size?' selected':''}>${s}</option>`).join('')}</select></div>
    <div class="g"><button class="btn" type="button" data-pg="-1"${page<=1?' disabled':''}>Previous</button><span>Page ${page} of ${pages}</span><button class="btn" type="button" data-pg="1"${page>=pages?' disabled':''}>Next</button></div>`;
@@ -1316,8 +1359,8 @@ let qt;$('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{q
 $('reset').addEventListener('click',()=>{sel={};q='';geoSel=null;gridSel='';$('q').value='';page=1;fitPending=true;render();});
 $('chips').addEventListener('click',e=>{const k=e.target.dataset.clear;if(!k)return;if(k==='q'){q='';$('q').value='';}else if(k==='geo')geoSel=null;else if(k==='grid')gridSel='';else delete sel[k];page=1;fitPending=true;render();});
 $('tbl').addEventListener('click',e=>{const s=e.target.closest('[data-sort]');if(s){const k=s.dataset.sort;sort=sort.k===k?{k,dir:-sort.dir}:{k,dir:1};render();$('tbl').querySelector(`[data-sort="${k}"]`)?.focus();return;}
-  const db=e.target.closest('[data-del]');if(db){e.stopPropagation();askDelete(db.dataset.del);return;}const tr=e.target.closest('tr[data-id]');if(tr)openDetail(tr.dataset.id);});
-$('tbl').addEventListener('keydown',e=>{if(e.target.closest?.('[data-del]'))return;const tr=e.target.closest?.('tr[data-id]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(tr.dataset.id);}});
+  const db=e.target.closest('[data-del]');if(db){e.stopPropagation();askDelete(db.dataset.del);return;}const eb=e.target.closest('[data-edit]');if(eb){e.stopPropagation();startEdit(eb.dataset.edit);return;}const tr=e.target.closest('tr[data-id]');if(tr)openDetail(tr.dataset.id);});
+$('tbl').addEventListener('keydown',e=>{if(e.target.closest?.('[data-del],[data-edit]'))return;const tr=e.target.closest?.('tr[data-id]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(tr.dataset.id);}});
 $('pager').addEventListener('click',e=>{const b=e.target.closest('[data-pg]');if(!b)return;page+=+b.dataset.pg;renderTable();$('tbl').scrollIntoView({block:'start'});});
 $('pager').addEventListener('change',e=>{if(e.target.id==='psize'){size=+e.target.value;page=1;renderTable();save();}});
 $('detail').addEventListener('click',e=>{if(e.target.id==='detail'||e.target.id==='dClose')$('detail').classList.remove('open');});
