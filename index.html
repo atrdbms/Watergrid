@@ -990,7 +990,7 @@ function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML
 /* ---------- edit a record (uses the Add record form) ---------- */
 let editRec=null;
 function setEditUI(on){$('a-editbar').hidden=!on;$('a-h').textContent=on?`Edit record ${editRec.id}`:'Add a new record';
-  $('a-sub').hidden=on;$('a-delold-w').style.display=on&&pid(editRec||{})?'flex':'none';$('a-delold').checked=true;$('a-save').textContent=on?'Save changes':'Save record';$('a-clear').hidden=on;}
+  $('a-sub').hidden=on;$('a-delold-w').style.display=on&&pid(editRec||{})?'flex':'none';$('a-delold').checked=true;$('a-save').textContent=on?'Save changes':'Save record';$('a-clear').style.display=on?'none':'';}
 function pickSel(f,val){const s=$('a-'+f),n=norm(val);if(!n){s.value='';return;}
   const o=[...s.options].find(o=>o.value===n)||[...s.options].find(o=>o.value&&o.value!==OTHER&&ck(o.dataset.raw||o.textContent)===ck(val));
   if(o){s.value=o.value;$('a-'+f+'-o').hidden=true;}else if([...s.options].some(o=>o.value===OTHER)){s.value=OTHER;$('a-'+f+'-o').value=val;$('a-'+f+'-o').hidden=false;}}
@@ -1031,7 +1031,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
     addBusy=true;$('a-save').disabled=true;$('a-save').textContent='Saving…';msgA('info',addPhoto?'Uploading the new photo and saving the changes…':'Saving the changes…');
     try{const r=await fetch(CONFIG.appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...rec,action:'update',id:er.id,code,photo:addPhoto,deleteOldPhoto:!!(addPhoto&&$('a-delold').checked)})});
       const j=await r.json();if(!j.ok)throw new Error(j.error||'The sheet did not accept the changes');
-      if(!j.updated)throw new Error('The Apps Script is an older version that cannot edit records. The administrator needs to update it and deploy a new version.');
+      if(!j.updated)throw new Error(`The Apps Script is an older version that cannot edit records${j.id&&String(j.id)!==String(er.id)?`, so it added the changes as a <b>new record ${esc(j.id)}</b> instead. Delete record ${esc(j.id)} (keep its photo)`:''}. The administrator needs to update the Apps Script and deploy a <b>New version</b>.`);
       for(const k of ['structure','division','range','section','beat','condition','compt','year','zone','scheme','location','lat','lng'])er[k]=rec[k]??'';
       if(j.grid!==undefined&&j.grid!=='')er.grid=String(j.grid);if(j.photoUrl){er.photoUrl=j.photoUrl;er.photo=j.photoFile||'';}
       if(rec.date){const [D,M,Y]=rec.date.split('/');er.date=rec.date;er._d={d:+D,m:+M,y:+Y};er.month=MONTHS[+M-1];er.year=er.year||'';er._t=+Y*10000+ +M*100+ +D;}
@@ -1039,7 +1039,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
       for(const k of ['structure','division','range','section','beat','zone','scheme'])if(er[k]){const n=norm(er[k]);(labels[k]||={})[n]??=er[k];}
       endEdit();clearAdd(false);render();
       msgA(j.photoError?'err':'ok',`<b>Record ${esc(er.id)} updated</b> in the Google Sheet${j.photoUrl?' with the new photo':''}. The old values are kept in the sheet's edit_history tab.${j.oldPhoto==='deleted'?' The old photo was moved to the Drive trash (Google empties it after 30 days).':/^not deleted/.test(j.oldPhoto||'')?` <b>The old photo could not be deleted</b> (${esc(j.oldPhoto.replace(/^not deleted: /,''))}) — usually because it belongs to another Google account; delete it in Drive by hand if needed.`:''}${j.photoError?` <b>The new photo was not saved</b> (${esc(j.photoError)}).`:''} <a href="#" data-rec="${esc(er.id)}">View record</a>`);
-    }catch(err){msgA('err',`<b>Not saved.</b> ${esc(err.message==='Failed to fetch'?'Could not reach the save service (check the internet connection).':err.message)}`);}
+    }catch(err){msgA('err',`<b>Not saved as an edit.</b> ${err.message==='Failed to fetch'?'Could not reach the save service (check the internet connection).':/<b>/.test(err.message)?err.message:esc(err.message)}`);}
     finally{addBusy=false;$('a-save').disabled=false;$('a-save').textContent=editRec?'Save changes':'Save record';}
     return;}
   if(!CONFIG.appsScriptUrl){msgA('err','Saving is not set up yet: the Apps Script link (appsScriptUrl) is missing in the page settings. Nothing was saved.');return;}
