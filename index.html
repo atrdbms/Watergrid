@@ -988,14 +988,14 @@ async function suggestCond(){if(!addPhoto)return;const seq=++condSeq,m=$('a-cond
 $('a-condAi').addEventListener('click',suggestCond);
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
 /* ---------- edit a record (uses the Add record form) ---------- */
-let editRec=null;
+let editRec=null,editFrom='records';
 function setEditUI(on){$('a-editbar').hidden=!on;$('a-h').textContent=on?`Edit record ${editRec.id}`:'Add a new record';
   $('a-sub').hidden=on;$('a-delold-w').style.display=on&&pid(editRec||{})?'flex':'none';$('a-delold').checked=true;$('a-save').textContent=on?'Save changes':'Save record';$('a-clear').style.display=on?'none':'';}
 function pickSel(f,val){const s=$('a-'+f),n=norm(val);if(!n){s.value='';return;}
   const o=[...s.options].find(o=>o.value===n)||[...s.options].find(o=>o.value&&o.value!==OTHER&&ck(o.dataset.raw||o.textContent)===ck(val));
   if(o){s.value=o.value;$('a-'+f+'-o').hidden=true;}else if([...s.options].some(o=>o.value===OTHER)){s.value=OTHER;$('a-'+f+'-o').value=val;$('a-'+f+'-o').hidden=false;}}
 function startEdit(id){const r=ALL.find(x=>x.id===id);if(!r)return;
-  $('detail').classList.remove('open');if(location.hash!=='#add-record')location.hash='add-record';
+  $('detail').classList.remove('open');editFrom=location.hash&&location.hash!=='#add-record'?location.hash.slice(1):'records';if(location.hash!=='#add-record')location.hash='add-record';
   setTimeout(()=>{renderAdd();if(!addInit){msgA('err','The form is still loading. Try Edit again in a moment.');return;}
     clearAdd(false);$('a-msg').hidden=true;editRec=r;
     pickSel('structure',r.structure);pickSel('division',r.division);cascade('division');pickSel('range',r.range);cascade('range');pickSel('section',r.section);cascade('section');pickSel('beat',r.beat);cascade('beat');
@@ -1008,7 +1008,7 @@ function startEdit(id){const r=ALL.find(x=>x.id===id);if(!r)return;
     $('a-gpsmsg').textContent='';$('a-edittxt').textContent=`Editing record ${r.id} · ${r.structure}.`;setEditUI(true);
     document.querySelector('details:has(#a-compt)')?.setAttribute('open','');$('addForm').scrollIntoView({block:'start'});},50);}
 function endEdit(){if(!editRec)return;editRec=null;setEditUI(false);}
-$('a-editX').addEventListener('click',()=>{endEdit();clearAdd(false);$('a-msg').hidden=true;});
+$('a-editX').addEventListener('click',()=>{const back=editFrom||'records';endEdit();clearAdd(false);$('a-msg').hidden=true;location.hash=back;});
 addEventListener('hashchange',()=>{if(location.hash!=='#add-record'&&editRec){endEdit();clearAdd(false);}});
 $('dEdit').addEventListener('click',()=>{if(curDetail)startEdit(curDetail.id);});
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
