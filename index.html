@@ -187,6 +187,9 @@ body.adding .fbar,body.adding .status{display:none}
 #camMsg{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-size:14px;text-align:center;text-shadow:0 1px 3px #000}
 #dup{position:fixed;inset:0;background:rgba(10,20,14,.55);display:none;align-items:center;justify-content:center;z-index:1900;padding:14px}
 #dup.open{display:flex}
+.pf{position:relative}.pf ul{position:absolute;z-index:60;left:0;right:auto;width:max(100%,340px);max-width:92vw;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:320px;overflow:auto;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.pf li{padding:8px 10px;border-radius:7px;cursor:pointer;line-height:1.3}.pf li small{display:block;color:var(--muted,#6b7280);font-size:13px}.pf li.on,.pf li:hover{background:var(--ws,#eef4ee)}.pf li.none{cursor:default;color:var(--muted,#6b7280)}
+.pf li .k{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:5px;margin-right:6px;background:#e3efe6;color:#1b4332}
 .secret{-webkit-text-security:disc;text-security:disc}
 .btn.del{color:#b91c1c;border-color:#e5a3a3}.btn.del:hover{background:#fdecec;border-color:#b91c1c}.btn.delx{background:#b91c1c;color:#fff;border-color:#b91c1c}.btn.delx:disabled{opacity:.45;cursor:not-allowed}
 td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
@@ -281,6 +284,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
  </div>
  <div class="fgrid" id="fgrid">
   <div><label for="q">Search ID / location</label><input type="search" id="q" name="wg-find-record" placeholder="e.g. 1012" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></div>
+  <div class="pf"><label for="fpf">Find beat / section</label><input type="search" id="fpf" placeholder="Type a beat or section name" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" role="combobox" aria-expanded="false" aria-controls="fpf-l"><ul id="fpf-l" role="listbox" hidden></ul></div>
   <div style="display:contents" id="fsel"></div>
  </div>
 </div></section>
@@ -380,6 +384,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
    <p class="sub" style="margin:0" id="a-sub">Saved as a new row in the Google Sheet (tab “artificial”). Fields marked <span style="color:var(--warn)">*</span> are required.</p>
    <div class="fmsg info" id="addSetup" hidden></div>
    <p class="hint" id="a-master"></p>
+   <div class="pf" style="margin-bottom:6px"><label for="apf">Find beat / section</label><input type="search" id="apf" placeholder="Type part of a beat or section name, e.g. rekul" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" role="combobox" aria-expanded="false" aria-controls="apf-l"><ul id="apf-l" role="listbox" hidden></ul><div class="hint">Pick a match to fill in Division, Range, Section and Beat.</div></div>
    <div class="two">
     <div><label for="a-structure">Structure <span class="req">*</span></label><select id="a-structure" data-f="structure" required></select><input type="text" class="other" id="a-structure-o" placeholder="Type the structure type" hidden></div>
     <div><label for="a-date">Date</label><input type="date" id="a-date"><div class="hint">Defaults to today. Saved as the photo date.</div></div>
@@ -987,6 +992,35 @@ async function suggestCond(){if(!addPhoto)return;const seq=++condSeq,m=$('a-cond
   finally{if(seq===condSeq)b.disabled=false;}}
 $('a-condAi').addEventListener('click',suggestCond);
 function msgA(kind,html){const m=$('a-msg');m.className='fmsg '+kind;m.innerHTML=html;m.hidden=false;m.scrollIntoView({block:'nearest'});}
+/* ---------- find a beat or section by typing part of its name ---------- */
+const words=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);
+function placeItems(rows,text){const w=words(text);if(!w.length)return[];const seen={},out=[];
+  const hit=v=>{const k=String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ');const c=k.replace(/ /g,'');return w.every(x=>k.includes(x)||c.includes(x));};
+  for(const r of rows){if(!r.beat&&!r.section)continue;
+    if(r.beat&&hit(r.beat)){const id='b|'+norm(r.division)+'|'+norm(r.range)+'|'+norm(r.section)+'|'+norm(r.beat);if(!seen[id]){seen[id]={type:'Beat',name:r.beat,row:r,n:0};out.push(seen[id]);}seen[id].n++;}
+    if(r.section&&hit(r.section)){const id='s|'+norm(r.division)+'|'+norm(r.range)+'|'+norm(r.section);if(!seen[id]){seen[id]={type:'Section',name:r.section,row:r,n:0};out.push(seen[id]);}seen[id].n++;}}
+  const st=x=>{const n=x.name.toLowerCase();return w.every(y=>n.startsWith(y))?0:1;};
+  return out.sort((a,b)=>st(a)-st(b)||(a.type===b.type?0:a.type==='Beat'?-1:1)||a.name.localeCompare(b.name)).slice(0,15);}
+function placeFinder(inp,list,getRows,onPick,count){let items=[],on=-1;const I=$(inp),L=$(list);
+  const close=()=>{L.hidden=true;I.setAttribute('aria-expanded','false');on=-1;};
+  const draw=()=>{if(!I.value.trim()){close();return;}items=placeItems(getRows(),I.value);
+    L.innerHTML=items.length?items.map((x,i)=>{const r=x.row,path=x.type==='Beat'?[r.section,r.range,r.division]:[r.range,r.division];
+      return `<li role="option" data-i="${i}" class="${i===on?'on':''}"><span class="k">${x.type}</span>${esc(x.name)}<small>${path.map(esc).join(' › ')}${count?` · ${x.n} record${x.n>1?'s':''}`:''}</small></li>`;}).join(''):'<li class="none">No beat or section matches</li>';
+    L.hidden=false;I.setAttribute('aria-expanded','true');};
+  const pick=i=>{const x=items[i];if(!x)return;close();I.value='';onPick(x);};
+  I.addEventListener('input',()=>{on=-1;draw();});I.addEventListener('focus',draw);
+  I.addEventListener('keydown',e=>{if(L.hidden)return;if(e.key==='ArrowDown'){on=Math.min(items.length-1,on+1);draw();e.preventDefault();}
+    else if(e.key==='ArrowUp'){on=Math.max(0,on-1);draw();e.preventDefault();}else if(e.key==='Enter'){if(items.length){pick(on<0?0:on);e.preventDefault();}}else if(e.key==='Escape')close();});
+  L.addEventListener('mousedown',e=>{const li=e.target.closest('li[data-i]');if(li){e.preventDefault();pick(+li.dataset.i);}});
+  I.addEventListener('blur',()=>setTimeout(close,150));}
+placeFinder('fpf','fpf-l',()=>ALL,x=>{const r=x.row;
+  for(const k of ['division','range','section','beat'])delete sel[k];
+  sel.division=norm(r.division);sel.range=norm(r.range);sel.section=norm(r.section);if(x.type==='Beat')sel.beat=norm(r.beat);
+  page=1;fitPending=true;render();},true);
+placeFinder('apf','apf-l',()=>MROWS||[],x=>{const r=x.row;
+  pickSel('division',r.division);cascade('division');pickSel('range',r.range);cascade('range');pickSel('section',r.section);cascade('section');
+  if(x.type==='Beat'){pickSel('beat',r.beat);cascade('beat');}else{$('a-beat').focus();}});
+
 /* ---------- edit a record (uses the Add record form) ---------- */
 let editRec=null,editFrom='records';
 function setEditUI(on){$('a-editbar').hidden=!on;$('a-h').textContent=on?`Edit record ${editRec.id}`:'Add a new record';
