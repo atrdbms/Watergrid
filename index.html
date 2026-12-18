@@ -439,6 +439,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
  <div id="delStep2" hidden>
   <p style="margin:8px 0"><b>Second confirmation.</b> The record will be removed from the Google Sheet and from this website. (A copy is kept in the sheet's <b>deleted_records</b> tab.)</p>
   <label for="delId">Type the record ID <b id="delIdShow"></b> to confirm</label><input type="text" id="delId" inputmode="numeric" autocomplete="off">
+  <label id="delPhW" style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:10px 0 0"><input type="checkbox" id="delPh" checked style="width:20px;height:20px;min-height:0;margin-top:2px"><span><b>Also delete this record's photo from Google Drive</b> (saves Drive storage; it goes to the Drive trash for 30 days). Untick to keep the photo.</span></label>
   <label for="delCode">Entry code</label><input type="password" id="delCode" autocomplete="off">
  </div>
  <div class="fmsg" id="delMsg" hidden role="status"></div>
@@ -1082,7 +1083,7 @@ function delMsg(k,h){const m=$('delMsg');if(!h){m.hidden=true;return;}m.classNam
 function askDelete(id){const r=ALL.find(x=>x.id===id);if(!r)return;delRec=r;
   $('delT').textContent=`Delete record ${r.id}?`;
   $('delBody').innerHTML=`<p style="margin:0">Step 1 of 2. Check that this is the record you want to delete.</p><div class="dr"><div class="im">${pimg(r,240,true)}</div><div><b>ID ${esc(r.id)} · ${esc(r.structure)}</b><br>${esc(r.division)} › ${esc(r.range)} › ${esc(r.section)} › ${esc(r.beat)}<br>Compt. ${esc(r.compt||'—')} · Lat ${esc(r.lat||'—')}, Long ${esc(r.lng||'—')}<br><span class="sub">Photo date ${esc(r.date||'—')} · ${esc(r.condition)}</span></div></div>`;
-  $('delStep2').hidden=true;$('delId').value='';$('delIdShow').textContent=r.id;try{$('delCode').value=localStorage.getItem('atr-wg-code')||'';}catch(e){}
+  $('delStep2').hidden=true;$('delId').value='';$('delPh').checked=true;$('delPhW').style.display=pid(r)?'flex':'none';$('delIdShow').textContent=r.id;try{$('delCode').value=localStorage.getItem('atr-wg-code')||'';}catch(e){}
   $('delGo').textContent='Yes, delete this record';$('delGo').disabled=false;$('delGo').dataset.step='1';delMsg();$('del').classList.add('open');$('delCancel').focus();}
 function closeDel(){if(delBusy)return;$('del').classList.remove('open');delRec=null;}
 $('delCancel').addEventListener('click',closeDel);
@@ -1096,14 +1097,14 @@ $('delGo').addEventListener('click',async()=>{const r=delRec;if(!r||delBusy)retu
   if(!CONFIG.appsScriptUrl){delMsg('err','Deleting is not set up: the Apps Script link is missing.');return;}
   const code=$('delCode').value;try{localStorage.setItem('atr-wg-code',code);}catch(e){}
   delBusy=true;g.disabled=true;g.textContent='Deleting…';delMsg('info','Deleting the record from the Google Sheet…');
-  try{const res=await fetch(CONFIG.appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delete',id:r.id,structure:r.structure,code})});
+  try{const res=await fetch(CONFIG.appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delete',id:r.id,structure:r.structure,code,deletePhoto:!!(pid(r)&&$('delPh').checked)})});
     const j=await res.json();
     if(!j.ok)throw new Error(j.error||'The sheet did not delete the record');
     if(!j.deleted)throw new Error('The Apps Script is an older version that cannot delete. The administrator needs to update it (see the instructions) and deploy a new version.');
     const i=ALL.indexOf(r);if(i>=0)ALL.splice(i,1);delBusy=false;
     $('del').classList.remove('open');$('detail').classList.remove('open');delRec=null;render();
     const t=document.createElement('div');t.className='fmsg ok';t.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2200;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.25)';
-    t.innerHTML=`<b>Record ${esc(r.id)} deleted.</b> A copy is kept in the sheet's deleted_records tab.`;document.body.appendChild(t);setTimeout(()=>t.remove(),6000);
+    t.innerHTML=`<b>Record ${esc(r.id)} deleted.</b> A copy is kept in the sheet's deleted_records tab.${j.photo==='deleted'?' Its photo was moved to the Drive trash.':/^not deleted/.test(j.photo||'')?' <b>The photo could not be deleted</b> (it may belong to another Google account) — delete it in Drive by hand if needed.':''}`;document.body.appendChild(t);setTimeout(()=>t.remove(),9000);
   }catch(err){delBusy=false;g.disabled=false;g.textContent='Yes, delete it now';
     delMsg('err',`<b>Not deleted.</b> ${esc(err.message==='Failed to fetch'?'Could not reach the Google Sheet service (check the internet connection).':err.message)}`);}});
 

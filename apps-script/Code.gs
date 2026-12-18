@@ -224,7 +224,15 @@ function wgDelete(d) {
   const vals = sh.getRange(row, 1, 1, lastCol).getValues()[0];
   bin.appendRow(vals.concat([Utilities.formatDate(new Date(), WG_TIME_ZONE, 'dd/MM/yyyy HH:mm:ss')]));
   sh.deleteRow(row);
-  return wgOut({ ok: true, id: Number(id), deleted: true });
+  // Photo: moved to the Drive trash when asked (Google empties the trash after 30 days)
+  let photo = '';
+  const pu = head.map(key).indexOf('photourl');
+  if (d.deletePhoto && pu >= 0) {
+    const u = String(vals[pu] || ''), m = u.match(/[?&]id=([\w-]+)/) || u.match(/\/d\/([\w-]+)/);
+    if (m) { try { DriveApp.getFileById(m[1]).setTrashed(true); photo = 'deleted'; } catch (e) { photo = 'not deleted: ' + String(e && e.message || e); } }
+    else photo = 'none';
+  }
+  return wgOut({ ok: true, id: Number(id), deleted: true, photo: photo });
 }
 
 /* Suggest Good / Under Repair from a structure photo using Google Gemini (free API key from aistudio.google.com). */
