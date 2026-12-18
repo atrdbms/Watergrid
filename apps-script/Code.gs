@@ -180,11 +180,20 @@ function wgUpdate(d) {
       set('photo', photoFile); set('photourl', photoUrl);
     } catch (e) { photoError = String(e && e.message || e); }
   }
+  // Old photo: moved to the Drive trash when asked (Google empties the trash after 30 days)
+  let oldPhoto = '';
+  if (photoUrl && d.deleteOldPhoto && 'photourl' in col) {
+    const m = String(old[col.photourl] || '').match(/[?&]id=([\w-]+)/) || String(old[col.photourl] || '').match(/\/d\/([\w-]+)/);
+    if (m) {
+      try { DriveApp.getFileById(m[1]).setTrashed(true); oldPhoto = 'deleted'; }
+      catch (e) { oldPhoto = 'not deleted: ' + String(e && e.message || e); }
+    } else oldPhoto = 'none';
+  }
   let hist = ss.getSheetByName('edit_history');
   if (!hist) { hist = ss.insertSheet('edit_history'); hist.getRange(1, 1, 1, lastCol + 1).setValues([head.concat(['Edited on (old values)'])]); hist.setFrozenRows(1); }
   hist.appendRow(old.concat([Utilities.formatDate(new Date(), WG_TIME_ZONE, 'dd/MM/yyyy HH:mm:ss')]));
   sh.getRange(r, 1, 1, lastCol).setValues([row]);
-  return wgOut({ ok: true, id: Number(id), updated: true, grid: row[col.gridid], photoUrl: photoUrl, photoFile: photoFile, photoError: photoError });
+  return wgOut({ ok: true, id: Number(id), updated: true, grid: row[col.gridid], photoUrl: photoUrl, photoFile: photoFile, photoError: photoError, oldPhoto: oldPhoto });
 }
 
 /* Delete a record: the row is moved to the "deleted_records" tab (with the date and time of deletion), then removed from the main tab. */
