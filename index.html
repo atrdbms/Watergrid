@@ -387,7 +387,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
    <div class="pf" style="margin-bottom:6px"><label for="apf">Find beat / section</label><input type="search" id="apf" placeholder="Type part of a beat or section name, e.g. rekul" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" role="combobox" aria-expanded="false" aria-controls="apf-l"><ul id="apf-l" role="listbox" hidden></ul><div class="hint">Pick a match to fill in Division, Range, Section and Beat.</div></div>
    <div class="two">
     <div><label for="a-structure">Structure <span class="req">*</span></label><select id="a-structure" data-f="structure" required></select><input type="text" class="other" id="a-structure-o" placeholder="Type the structure type" hidden></div>
-    <div><label for="a-date">Date</label><input type="date" id="a-date"><div class="hint">Defaults to today. Saved as the photo date.</div></div>
+    <div><label for="a-date">Date</label><input type="date" id="a-date"><div class="hint">Taken from the photo when it has a date, otherwise today. The month comes from this date.</div></div>
     <div><label for="a-division">Division <span class="req">*</span></label><select id="a-division" data-f="division" required></select><input type="text" class="other" id="a-division-o" placeholder="Type the division name" hidden></div>
     <div><label for="a-range">Range <span class="req">*</span></label><select id="a-range" data-f="range" required></select><input type="text" class="other" id="a-range-o" placeholder="Type the range name" hidden></div>
     <div><label for="a-section">Section <span class="req">*</span></label><select id="a-section" data-f="section" required></select><input type="text" class="other" id="a-section-o" placeholder="Type the section name" hidden></div>
@@ -410,6 +410,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
     <div><label for="a-lng">Longitude <span class="req">*</span></label><input type="text" id="a-lng" required inputmode="decimal" placeholder="e.g. 79.16115" autocomplete="off"></div>
    </div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px"><button class="btn" type="button" id="a-gps">Use my current location</button><span class="sub" id="a-gpsmsg"></span></div>
+   <div class="fmsg info" id="a-when" hidden role="status"></div>
    <div class="fmsg info" id="a-place" hidden></div>
    <details>
     <summary>More details (optional)</summary>
@@ -465,6 +466,7 @@ td .btn.del{min-height:34px;padding:0 10px;font-size:14px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://atrdbms.github.io/civil-works/assets/photo-location.js"></script><!-- reads a photo's location and date; shared with Civil Works -->
 <script>
 {
 /* ===================== Data connection — edit here ===================== */
@@ -827,58 +829,24 @@ async function shrink(file){
   let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'});}catch(e){src=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('This file is not a readable image'));i.src=URL.createObjectURL(file);});}
   const w=src.width,h=src.height,k=Math.min(1,1600/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.82);}
-async function exifGPS(file){ // reads GPS latitude/longitude stored in a JPEG photo, if any
-  try{const v=new DataView(await file.slice(0,262144).arrayBuffer());if(v.getUint16(0)!==0xFFD8)return null;let o=2;
-    while(o+4<v.byteLength){const m=v.getUint16(o),len=v.getUint16(o+2);
-      if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){const t=o+10,le=v.getUint16(t)===0x4949;const u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le);
-        const ifd0=t+u32(t+4);let gps=0;for(let i=0,n=u16(ifd0);i<n;i++){const e=ifd0+2+i*12;if(u16(e)===0x8825)gps=t+u32(e+8);}
-        if(!gps)return null;const g={};for(let i=0,n=u16(gps);i<n;i++){const e=gps+2+i*12,tag=u16(e);
-          if(tag===1||tag===3)g[tag]=String.fromCharCode(v.getUint8(e+8));
-          if(tag===2||tag===4){const p=t+u32(e+8);const r=k=>u32(p+k*8)/(u32(p+k*8+4)||1);g[tag]=r(0)+r(1)/60+r(2)/3600;}}
-        if(g[2]==null||g[4]==null||(!g[2]&&!g[4]))return null;return [g[1]==='S'?-g[2]:g[2],g[3]==='W'?-g[4]:g[4]];}
-      if((m&0xFF00)!==0xFF00)break;o+=2+len;}}catch(e){}return null;}
-function parseStampGPS(raw){
-  let t=String(raw||'').replace(/\r/g,'').replace(/[ⁿ‘’`´]/g,"'").replace(/[“”]/g,'"').replace(/(\d)\s*[,·]\s*(\d{3,})/g,'$1.$2');
-  const inLat=v=>v>=6&&v<=37,inLng=v=>v>=68&&v<=98,ok=(a,b)=>inLat(a)&&inLng(b)?[a,b]:null;
-  // 1) labelled: Lat 16.447470° Long 79.161150°
-  const fx=v=>{v=v.replace(/\s/g,'');return v.includes('.')?+v:+(v.slice(0,2)+'.'+v.slice(2));}; // OCR may drop the decimal point
-  const la=t.match(/\bla[tf]\w*\.?\s*[:;=]?\s*(\d{1,2}(?:\.|\s?)\d{3,})/i),lo=t.match(/\b[l1I]o?n[gq]\w*\.?\s*[:;=]?\s*(\d{2,3}(?:\.|\s?)\d{3,})/i);
-  if(la&&lo){const r=ok(fx(la[1]),fx(lo[1]));if(r)return r;}
-  // 2) degrees-minutes-seconds: 16°26'50.9"N 79°09'41.3"E
-  const dms=[...t.matchAll(/(\d{1,3})\s*[°º*o]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″]|'')?\s*([NSEW])/gi)].map(m=>({v:+m[1]+m[2]/60+m[3]/3600,h:m[4].toUpperCase()}));
-  const dn=dms.find(d=>d.h==='N'),de=dms.find(d=>d.h==='E');if(dn&&de){const r=ok(dn.v,de.v);if(r)return r;}
-  // 3) degrees + decimal minutes: 16°26.848'N
-  const dm=[...t.matchAll(/(\d{1,3})\s*[°º*o]\s*(\d{1,2}\.\d+)\s*['′]?\s*([NSEW])/gi)].map(m=>({v:+m[1]+m[2]/60,h:m[3].toUpperCase()}));
-  const mn=dm.find(d=>d.h==='N'),me=dm.find(d=>d.h==='E');if(mn&&me){const r=ok(mn.v,me.v);if(r)return r;}
-  // 4) any two decimals in a row: 16.44747, 79.16115 / 16.44747N 79.16115E
-  const nums=[...t.matchAll(/(\d{1,3}\.\d{4,})/g)].map(m=>+m[1]);
-  for(let i=0;i+1<nums.length;i++){const r=ok(nums[i],nums[i+1]);if(r)return r;}
-  return null;}
-/* read the latitude/longitude printed on a photo by GPS camera apps (text reader loads only when needed) */
-let tessW=null;
-async function tessWorker(){if(tessW)return tessW;
-  if(!window.Tesseract)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>no(new Error('the text reader could not load (check the internet connection)'));document.head.appendChild(sc);});
-  const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_pageseg_mode:'11'});tessW=w;return w;}
-async function stampGPS(file){
-  let img;try{img=await createImageBitmap(file,{imageOrientation:'from-image'});}catch(e){img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('unreadable image'));i.src=URL.createObjectURL(file);});}
-  const W=img.width,H=img.height;
-  const cut=(bx,target,mode)=>{const sx=Math.round(bx[0]*W),sy=Math.round(bx[1]*H),sw=Math.round((bx[2]-bx[0])*W),sh=Math.round((bx[3]-bx[1])*H);
-    const k=target/sw,c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);
-    const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
-    const d=x.getImageData(0,0,c.width,c.height),a=d.data,w=c.width,h=c.height,G=new Float32Array(w*h);
-    for(let i=0;i<w*h;i++)G[i]=0.299*a[i*4]+0.587*a[i*4+1]+0.114*a[i*4+2];
-    let I=null;if(mode==='adapt'){I=new Float64Array((w+1)*(h+1));for(let y=0;y<h;y++){let r=0;for(let x2=0;x2<w;x2++){r+=G[y*w+x2];I[(y+1)*(w+1)+x2+1]=I[y*(w+1)+x2+1]+r;}}}
-    for(let y=0;y<h;y++)for(let x2=0;x2<w;x2++){const i=y*w+x2,g=G[i];let v=g;
-      if(mode==='light')v=g>190?0:255;
-      else if(mode==='adapt'){const R=10,x0=Math.max(0,x2-R),x1=Math.min(w,x2+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
-        const m=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((x1-x0)*(y1-y0));v=g<m*0.8?0:255;}
-      a[i*4]=a[i*4+1]=a[i*4+2]=v;}
-    x.putImageData(d,0,0);return c;};
-  const w=await tessWorker();
-  const B=[0,.6,1,1],BL=[0,.6,.5,1],BR=[.5,.6,1,1],T=[0,0,1,.35];
-  const tries=[[B,2000,'gray','11'],[B,2000,'light','11'],[BL,1600,'gray','11'],[B,2000,'gray','6'],[BL,1000,'adapt','6'],[BR,1000,'gray','11'],[T,2000,'light','11'],[T,2000,'gray','11']];
-  for(const [bx,tg,m,psm] of tries){await w.setParameters({tessedit_pageseg_mode:psm});const {data}=await w.recognize(cut(bx,tg,m));const g=parseStampGPS(data.text);if(g)return g;}
-  return null;}
+/* date of the photo: fills Date (and so the month) and Year, unless they were changed by hand */
+let dateByHand=false,yearByHand=false;
+const isoDate=d=>`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`,longDate=d=>`${d.d} ${MONTHS[d.m-1]} ${d.y}`;
+function whenMsg(kind,html){const w=$('a-when');w.className='fmsg '+(kind||'info');w.innerHTML=html||'';w.hidden=!html;}
+function yearFrom(iso){const y=iso.slice(0,4);if(!/^20\d\d$/.test(y)||yearByHand||(editRec&&$('a-year').value))return false;$('a-year').value=y;return true;}
+function fillDate(d,force){const v=isoDate(d);
+  if(dateByHand&&!force&&$('a-date').value!==v){whenMsg('info',`Date of the photo: <b>${longDate(d)}</b>. You had already chosen another date, so it was not changed. <button class="btn" type="button" id="a-useDate">Use ${longDate(d)}</button>`);$('a-useDate').onclick=()=>fillDate(d,true);return;}
+  $('a-date').value=v;dateByHand=false;const y=yearFrom(v),alt=d.other&&{...d,...d.other,other:{y:d.y,m:d.m,d:d.d}};
+  whenMsg('ok',`${d.from==='file'?'Date stored in the photo':'Date printed on the photo'}: <b>${longDate(d)}</b>. ${y?`Year set to <b>${d.y}</b>. Change it (under More details) if the structure is from another year.`:`Year left as <b>${esc($('a-year').value||'blank')}</b>.`}`
+    +(d.sure?'':' <b>The printed date was hard to read, so check it against the photo.</b>')
+    +(alt?`<br>The day and month could also be the other way round. <button class="btn" type="button" id="a-swapDate">Use ${longDate(alt)}</button>`:''));
+  if(alt)$('a-swapDate').onclick=()=>fillDate(alt,true);}
+function newPhoto(){photoSeq++;whenMsg();if(!dateByHand){$('a-date').value=todayISO();yearFrom(todayISO());}return photoSeq;}
+function dateReset(){photoSeq++;dateByHand=yearByHand=false;$('a-date').value=todayISO();whenMsg();}
+$('a-date').addEventListener('change',()=>{dateByHand=true;whenMsg();yearFrom($('a-date').value);});
+$('a-year').addEventListener('change',()=>{yearByHand=true;});
+const AREA=[15.9,78,17,79.6];   // south, west, north, east: the reserve with a small margin
+let photoSeq=0;                 // a newer photo, Remove or Clear cancels the reading of the previous one
 function setLoc(lat,lng,how){$('a-lat').value=(+lat).toFixed(6);$('a-lng').value=(+lng).toFixed(6);$('a-gpsmsg').textContent=how;dupAck='';autoPlace(+lat,+lng);checkDup(true);}
 /* fill Division / Range / Section / Beat / Compt. No from the boundary maps (layers/beat.json, layers/compartment.json) */
 const ck=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -943,13 +911,18 @@ function gpsNow(auto){if(!navigator.geolocation){$('a-gpsmsg').textContent='Loca
   navigator.geolocation.getCurrentPosition(p=>setLoc(p.coords.latitude,p.coords.longitude,`Location from this device (accuracy about ${Math.round(p.coords.accuracy)} m).`),
    err=>{$('a-gpsmsg').textContent='Could not get location: '+(err.code===1?'location permission was denied. Allow location for this site in the browser settings, or type it in.':err.message);},{enableHighAccuracy:true,timeout:20000,maximumAge:auto?30000:0});}
 async function takeFile(e){const f=e.target.files[0];const fromCam=e.target.id==='a-cam';e.target.value='';if(!f)return;
-  try{const g=await exifGPS(f);addPhoto=await shrink(f);$('a-img').src=addPhoto;$('a-prev').classList.add('on');suggestCond();
-    if(g)setLoc(g[0],g[1],'Location read from the photo.');
+  const seq=newPhoto();
+  try{const small=await shrink(f);if(seq!==photoSeq)return;addPhoto=small;$('a-img').src=addPhoto;$('a-prev').classList.add('on');suggestCond();
+    let r={place:null,date:null},why='';
+    if(!window.PhotoLocation)why='the photo reader could not load (check the internet connection)';
+    else{if(!fromCam)$('a-gpsmsg').textContent='Looking for the location and date in the photo… This can take up to a minute on some phones.';
+      try{r=await (fromCam?PhotoLocation.fromFile(f):PhotoLocation.read(f,AREA));}catch(err){why=err.message||String(err);}}
+    if(seq!==photoSeq)return;
+    if(r.date)fillDate(r.date);else if(!fromCam&&!dateByHand)whenMsg('info','No date was found in this photo, so today’s date is shown. Change it if the photo is older.');
+    const g=r.place;
+    if(g)setLoc(g.lat,g.lng,g.from==='file'?'Location read from the photo.':`Location read from the text printed on the photo (${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}). ${g.sure?'Check that it matches the photo.':'The text was hard to read, so check every digit against the photo.'}`);
     else if(fromCam)gpsNow(true);
-    else{$('a-gpsmsg').textContent='Reading the latitude and longitude printed on the photo…';
-      let s=null,why='';try{s=await stampGPS(f);}catch(err){why=err.message;}
-      if(s)setLoc(s[0],s[1],`Location read from the text printed on the photo (${s[0].toFixed(6)}, ${s[1].toFixed(6)}). Check that it matches the photo.`);
-      else $('a-gpsmsg').textContent=(why?`Could not read the photo's text: ${why}. `:'No latitude and longitude found in the photo or its printed text. ')+'Tap “Use my current location” if you are at the structure, or type it in.';}
+    else $('a-gpsmsg').textContent=(why?`Could not read the photo's text: ${why}. `:'No latitude and longitude found in the photo or its printed text. ')+'Tap “Use my current location” if you are at the structure, or type it in.';
   }catch(err){msgA('err','Could not read that photo: '+err.message);}}
 $('a-cam').addEventListener('change',takeFile);$('a-up').addEventListener('change',takeFile);
 /* In-page camera: works in phone browsers and in most app wrappers; falls back to the phone's own camera app */
@@ -969,9 +942,9 @@ $('camFlip').addEventListener('click',async()=>{camFacing=camFacing==='environme
 $('camShot').addEventListener('click',()=>{const v=$('camV');if(!v.videoWidth){$('camMsg').textContent='Camera is still starting…';return;}
   const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
   c.getContext('2d').drawImage(v,0,0,c.width,c.height);addPhoto=c.toDataURL('image/jpeg',0.85);camStop();
-  $('a-img').src=addPhoto;$('a-prev').classList.add('on');suggestCond();gpsNow(true);});
+  $('a-img').src=addPhoto;$('a-prev').classList.add('on');newPhoto();suggestCond();gpsNow(true);});
 addEventListener('hashchange',()=>{if(location.hash!=='#add-record')camStop();});
-$('a-rmph').addEventListener('click',()=>{addPhoto=null;condSeq++;$('a-condAi').hidden=true;$('a-condMsg').textContent='Add a photo and the condition will be suggested from it.';if(condAuto){$('a-cond').value='';condAuto=false;}$('a-img').removeAttribute('src');$('a-prev').classList.remove('on');});
+$('a-rmph').addEventListener('click',()=>{addPhoto=null;photoSeq++;whenMsg();condSeq++;$('a-condAi').hidden=true;$('a-condMsg').textContent='Add a photo and the condition will be suggested from it.';if(condAuto){$('a-cond').value='';condAuto=false;}$('a-img').removeAttribute('src');$('a-prev').classList.remove('on');});
 $('a-gps').addEventListener('click',()=>gpsNow(false));
 /* suggest Good / Under Repair / Natural from the photo (Gemini, through the Apps Script) */
 let condSeq=0,condAuto=false;
@@ -1046,7 +1019,7 @@ $('a-editX').addEventListener('click',()=>{const back=editFrom||'records';endEdi
 addEventListener('hashchange',()=>{if(location.hash!=='#add-record'&&editRec){endEdit();clearAdd(false);}});
 $('dEdit').addEventListener('click',()=>{if(curDetail)startEdit(curDetail.id);});
 function clearAdd(keepPlace){if(!keepPlace){['structure','division'].forEach(f=>{$('a-'+f).value='';$('a-'+f+'-o').value='';$('a-'+f+'-o').hidden=true;});cascade('division');}
-  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-date').value=todayISO();$('a-gpsmsg').textContent='';$('a-place').hidden=true;placeSeq++;$('a-rmph').click();}
+  noLocOk=false;dupAck='';['compt','scheme','location','grid','lat','lng','cond'].forEach(f=>$('a-'+f).value='');$('a-gpsmsg').textContent='';$('a-place').hidden=true;placeSeq++;$('a-rmph').click();dateReset();}
 $('a-clear').addEventListener('click',()=>{clearAdd(false);$('a-msg').hidden=true;});
 $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)return;
   const rec={structure:aVal('structure'),division:aVal('division'),range:aVal('range'),section:aVal('section'),beat:aVal('beat'),condition:$('a-cond').value};
