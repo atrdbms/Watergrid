@@ -563,7 +563,7 @@ async function load(){
     const r=await fetch(liveUrl,{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw new Error('HTTP '+r.status);
     const t=await r.text();if(/^\s*</.test(t))throw new Error('sheet is not shared publicly');
     const g=parseCSV(t);recs=toRecords(g[0],g.slice(1));
-    srcText=`Live from Google Sheet · loaded ${new Date().toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}`;
+    srcText=(window.ATR_SAVED&&ATR_SAVED(liveUrl))||`Live from Google Sheet · loaded ${new Date().toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}`;
   }catch(e){liveErr=e;
     try{const r=await fetch(CONFIG.snapshotUrl);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();recs=toRecords(j.header,j.rows);
       srcText=`Saved copy of the sheet from ${new Date(j.taken).toLocaleDateString('en-IN',{dateStyle:'medium'})} · live connection not available here`;
@@ -1048,6 +1048,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
       er.district=districtOf(er.division);er._geo=+er.lat>6&&+er.lat<37&&+er.lng>68&&+er.lng<98?[+er.lat,+er.lng]:null;
       for(const k of ['structure','division','range','section','beat','zone','scheme'])if(er[k]){const n=norm(er[k]);(labels[k]||={})[n]??=er[k];}
       endEdit();clearAdd(false);render();
+      if(j.queued)msgA('ok',`<b>No internet: the changes to record ${esc(er.id)} are kept on this phone.</b> They are sent to the Google Sheet by themselves when the internet is back.`);else
       msgA(j.photoError?'err':'ok',`<b>Record ${esc(er.id)} updated</b> in the Google Sheet${j.photoUrl?' with the new photo':''}. The old values are kept in the sheet's edit_history tab.${j.oldPhoto==='deleted'?' The old photo was moved to the Drive trash (Google empties it after 30 days).':/^not deleted/.test(j.oldPhoto||'')?` <b>The old photo could not be deleted</b> (${esc(j.oldPhoto.replace(/^not deleted: /,''))}) — usually because it belongs to another Google account; delete it in Drive by hand if needed.`:''}${j.photoError?` <b>The new photo was not saved</b> (${esc(j.photoError)}).`:''} <a href="#" data-rec="${esc(er.id)}">View record</a>`);
     }catch(err){msgA('err',`<b>Not saved as an edit.</b> ${err.message==='Failed to fetch'?'Could not reach the save service (check the internet connection).':/<b>/.test(err.message)?err.message:esc(err.message)}`);}
     finally{addBusy=false;$('a-save').disabled=false;$('a-save').textContent=editRec?'Save changes':'Save record';}
@@ -1059,6 +1060,7 @@ $('addForm').addEventListener('submit',async e=>{e.preventDefault();if(addBusy)r
     const j=await r.json();if(!j.ok)throw new Error(j.error||'The sheet did not accept the record');
     const nr={...rec,id:String(j.id),photoUrl:j.photoUrl||'',photo:j.photoFile||'',time:j.time||'',days:'',_d:{d:+D,m:+M,y:+Y}};nr.month=MONTHS[+M-1];nr.district=districtOf(nr.division);nr._t=+Y*10000+ +M*100+ +D;
     nr._geo=lat&&lng&&+lat>6&&+lat<37&&+lng>68&&+lng<98?[+lat,+lng]:null;
+    if(j.queued){msgA('ok','<b>No internet: this record is kept on this phone.</b> It is sent to the Google Sheet by itself when the internet is back, and shows in the lists after that. The form keeps the place so you can add the next structure nearby.');clearAdd(true);return;}
     ALL.push(nr);for(const k of ['structure','division','range','section','beat','zone','scheme'])if(nr[k]){const n=norm(nr[k]);(labels[k]||={})[n]??=nr[k];}
     const o=k=>{const c={};for(const r of ALL){const n=norm(r[k]);if(n)c[n]=(c[n]||0)+1;}return Object.keys(c).sort((a,b)=>c[b]-c[a]);};typeOrder=o('structure');zoneOrder=o('zone');
     msgA(j.photoError?'err':'ok',`<b>Record ${esc(j.id)} saved</b> to the Google Sheet${j.photoUrl?' with its photo':''}.${j.photoError?` <b>The photo was not saved</b> (${esc(j.photoError)}) — the administrator should run wgCheckSetup in Apps Script and allow Drive access.`:''} <a href="#" data-rec="${esc(j.id)}">View record</a>. The form keeps the place so you can add the next structure nearby.`);
@@ -1115,7 +1117,7 @@ $('delGo').addEventListener('click',async()=>{const r=delRec;if(!r||delBusy)retu
     const i=ALL.indexOf(r);if(i>=0)ALL.splice(i,1);delBusy=false;
     $('del').classList.remove('open');$('detail').classList.remove('open');delRec=null;render();
     const t=document.createElement('div');t.className='fmsg ok';t.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2200;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.25)';
-    t.innerHTML=`<b>Record ${esc(r.id)} deleted.</b> A copy is kept in the sheet's deleted_records tab.${j.photo==='deleted'?' Its photo was moved to the Drive trash.':/^not deleted/.test(j.photo||'')?' <b>The photo could not be deleted</b> (it may belong to another Google account) — delete it in Drive by hand if needed.':''}`;document.body.appendChild(t);setTimeout(()=>t.remove(),9000);
+    t.innerHTML=j.queued?`<b>No internet: record ${esc(r.id)} will be deleted from the Google Sheet when the internet is back.</b>`:`<b>Record ${esc(r.id)} deleted.</b> A copy is kept in the sheet's deleted_records tab.${j.photo==='deleted'?' Its photo was moved to the Drive trash.':/^not deleted/.test(j.photo||'')?' <b>The photo could not be deleted</b> (it may belong to another Google account) — delete it in Drive by hand if needed.':''}`;document.body.appendChild(t);setTimeout(()=>t.remove(),9000);
   }catch(err){delBusy=false;g.disabled=false;g.textContent='Yes, delete it now';
     delMsg('err',`<b>Not deleted.</b> ${esc(err.message==='Failed to fetch'?'Could not reach the Google Sheet service (check the internet connection).':err.message)}`);}});
 
