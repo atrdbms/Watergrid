@@ -556,6 +556,8 @@ function toRecords(header,rows){
   return rows.filter(r=>r.some(c=>String(c).trim())).map(r=>{const o={};map.forEach(([k,i])=>o[k]=i<0?'':String(r[i]??'').trim());
     const d=parseDate(o.date);o._d=d&&d.m>=1&&d.m<=12?d:null;o.month=o._d?MONTHS[d.m-1]:'';o.district=districtOf(o.division);o.condition=condNorm(o.condition);o._t=o._d?d.y*10000+d.m*100+d.d:0;
     const la=parseFloat(o.lat),ln=parseFloat(o.lng);o._geo=isFinite(la)&&isFinite(ln)&&la>6&&la<37&&ln>68&&ln<98?[la,ln]:null;return o;});}
+// Only the signed-in officer's own beat, section, range or division (atr-dbms/assets/atr-guard.js)
+const OWN_AREA=window.ATRScope||{all:true,covers:()=>true,filter:l=>l};
 async function load(){
   $('srcInfo').textContent='Loading records…';
   let recs,liveErr;
@@ -569,7 +571,7 @@ async function load(){
       srcText=`Saved copy of the sheet from ${new Date(j.taken).toLocaleDateString('en-IN',{dateStyle:'medium'})} · live connection not available here`;
     }catch(e2){$('srcInfo').textContent='Data could not be loaded';
       $('loadState').innerHTML=`<div class="state err"><strong>Records could not be loaded</strong>The Google Sheet could not be reached (${esc(liveErr.message)}) and no saved copy was found.<br>Check that the sheet is shared as “Anyone with the link can view”, then press Reload data.</div>`;return;}}
-  ALL=recs;labels={};
+  ALL=OWN_AREA.filter(recs,r=>({division:r.division,range:r.range,section:r.section,beat:r.beat,lat:r._geo&&r._geo[0],lon:r._geo&&r._geo[1]}));labels={};
   for(const k of [...FILTERS.map(f=>f[0]),'scheme']){const t={};for(const r of ALL){const v=r[k];if(!v)continue;const n=norm(v);(t[n]||={})[v]=(t[n][v]||0)+1;}
     labels[k]=Object.fromEntries(Object.entries(t).map(([n,vs])=>[n,Object.entries(vs).sort((a,b)=>b[1]-a[1])[0][0]]));}
   const order=k=>{const c={};for(const r of ALL){const n=norm(r[k]);if(n)c[n]=(c[n]||0)+1;}return Object.keys(c).sort((a,b)=>c[b]-c[a]);};
@@ -799,12 +801,12 @@ async function loadMaster(){
   const tryCsv=async(url,label)=>{const ctl=new AbortController();setTimeout(()=>ctl.abort(),8000);
     const r=await fetch(url,{signal:ctl.signal,cache:'no-store'});const t=await r.text();if(!r.ok||/^\s*</.test(t))throw 0;const g=parseCSV(t);const h=g[0].map(hkey);
     const ix=['division','range','section','beatname'].map(k=>{const j=h.indexOf(k);return j<0&&k==='beatname'?h.indexOf('beat'):j;});
-    if(ix.some(i=>i<0))throw 0;const rows=toRows(g.slice(1).map(r=>ix.map(i=>r[i])));if(!rows.length)throw 0;MROWS=rows;masterSrc=label;};
+    if(ix.some(i=>i<0))throw 0;const rows=toRows(g.slice(1).map(r=>ix.map(i=>r[i])));if(!rows.length)throw 0;MROWS=OWN_AREA.filter(rows);masterSrc=label;};
   const tries=[];
   if(CONFIG.masterSheetId)tries.push(()=>tryCsv(`https://docs.google.com/spreadsheets/d/${CONFIG.masterSheetId}/export?format=csv&gid=${CONFIG.masterGid}`,'Beats / Sections / Ranges Google Sheet (live)'));
   if(CONFIG.masterSheetName)tries.push(()=>tryCsv(`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(CONFIG.masterSheetName)}`,`“${CONFIG.masterSheetName}” tab of the watergrid sheet (live)`));
   for(const t of tries){try{await t();return;}catch(e){}}
-  MROWS=toRows(MASTER_SNAPSHOT);masterSrc='built-in copy of Beats_Sections_ranges (21 Nov 2026) — the live sheet could not be read';
+  MROWS=OWN_AREA.filter(toRows(MASTER_SNAPSHOT));masterSrc='built-in copy of Beats_Sections_ranges (21 Nov 2026) — the live sheet could not be read';
 }
 const OTHER='__other__';
 const uniq=(rows,k,raw)=>{const m={};for(const r of rows){const n=norm(r[k]);if(n&&!m[n])m[n]=raw?r[k]:(labels[k]?.[n]||r[k]);}return Object.entries(m).sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}));};
@@ -1289,7 +1291,7 @@ $('bndNames').addEventListener('change',bndLabelsDraw);
 let GRIDS=null,gridLayer=null,gridLoading=false;
 async function loadGrids(){if(GRIDS)return;if(gridLoading){for(let i=0;i<40&&!GRIDS;i++)await new Promise(r=>setTimeout(r,250));return;}gridLoading=true;$('gridMsg').textContent='Loading grid boxes…';
   try{const r=await fetch(CONFIG.gridUrl);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
-    GRIDS=j.grids.map(g=>({id:String(g[0]).trim(),beat:g[1],section:g[2],range:g[3],division:g[4],block:g[5],area:g[6],ll:[[g[7][1],g[7][0]],[g[7][3],g[7][2]],[g[7][5],g[7][4]],[g[7][7],g[7][6]]]}));
+    GRIDS=OWN_AREA.filter(j.grids.map(g=>({id:String(g[0]).trim(),beat:g[1],section:g[2],range:g[3],division:g[4],block:g[5],area:g[6],ll:[[g[7][1],g[7][0]],[g[7][3],g[7][2]],[g[7][5],g[7][4]],[g[7][7],g[7][6]]]})));
   }catch(e){$('gridMsg').textContent='Grid boxes could not be loaded ('+e.message+').';gridLoading=false;return;}
   gridLoading=false;drawGrids();}
 function drawGrids(){
